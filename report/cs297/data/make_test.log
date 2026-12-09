@@ -1,7 +1,7 @@
 stage1_local_prototype/eval.sh
 == unit tests ==
 .........................                                                [100%]
-25 passed in 0.13s
+25 passed in 0.25s
 
 == scenario: three fake pods, real controller loop ==
 pod       hit rate    cost   verdict
@@ -14,5 +14,4 @@ annotations the controller would write: {'pod-a': 700, 'pod-b': 550, 'pod-c': 50
 PASS: coldest cache gets the lowest pod-deletion-cost
 PYTHONPATH=. python3 -m pytest -q stage3_vllm_single/tests stage5_benchmark/tests
 ..............                                                           [100%]
-14 passed in 4.09s
-exit 0
+14 passed in 4.14s
