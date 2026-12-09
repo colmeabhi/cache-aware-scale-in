@@ -1,0 +1,195 @@
+[23:58:21] controller ON (local)
+
+[23:58:21] ===== cache-aware trial 1/5 (mock skew) =====
+[23:58:21] restarting vllm so all 3 pods are the same age with empty caches
+[23:58:21] scaled vllm to 3 replica(s)
+[23:58:35] 3 pod(s) ready
+[23:58:35] this trial: hot=vllm-745d755b49-hjh64  warm=vllm-745d755b49-hjqxr  cold=vllm-745d755b49-4dlpl
+[23:58:35] fake knobs set: hot=vllm-745d755b49-hjh64 warm=vllm-745d755b49-hjqxr cold=vllm-745d755b49-4dlpl
+[23:58:35] waiting 30s for the controller to re-score
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-745d755b49-4dlpl                        True   102    0.103  0.100  vm
+  vllm-745d755b49-hjh64                        True   636    0.652  0.600  vm
+  vllm-745d755b49-hjqxr                        True   480    0.515  0.400  vm
+
+[23:59:07] lowest cost -> Kubernetes should remove: vllm-745d755b49-4dlpl
+[23:59:07] scaled vllm to 2 replica(s)
+[23:59:14] 2 pod(s) ready
+[23:59:14] Kubernetes removed: vllm-745d755b49-4dlpl (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+
+[23:59:14] ===== cache-aware trial 2/5 (mock skew) =====
+[23:59:14] restarting vllm so all 3 pods are the same age with empty caches
+[23:59:14] scaled vllm to 3 replica(s)
+[23:59:25] 3 pod(s) ready
+[23:59:25] this trial: hot=vllm-64969ff6d8-x6fpx  warm=vllm-64969ff6d8-lx89z  cold=vllm-64969ff6d8-sj86f
+[23:59:25] fake knobs set: hot=vllm-64969ff6d8-x6fpx warm=vllm-64969ff6d8-lx89z cold=vllm-64969ff6d8-sj86f
+[23:59:25] waiting 30s for the controller to re-score
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-64969ff6d8-lx89z                        True   480    0.515  0.400  vm
+  vllm-64969ff6d8-sj86f                        True   102    0.103  0.100  vm
+  vllm-64969ff6d8-x6fpx                        True   636    0.652  0.600  vm
+
+[23:59:57] lowest cost -> Kubernetes should remove: vllm-64969ff6d8-sj86f
+[23:59:57] scaled vllm to 2 replica(s)
+[00:00:00] 2 pod(s) ready
+[00:00:00] Kubernetes removed: vllm-64969ff6d8-sj86f (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+
+[00:00:00] ===== cache-aware trial 3/5 (mock skew) =====
+[00:00:00] restarting vllm so all 3 pods are the same age with empty caches
+[00:00:01] scaled vllm to 3 replica(s)
+[00:00:13] 3 pod(s) ready
+[00:00:13] this trial: hot=vllm-7c48b65fbb-6r5nk  warm=vllm-7c48b65fbb-b8fxt  cold=vllm-7c48b65fbb-wkf8t
+[00:00:13] fake knobs set: hot=vllm-7c48b65fbb-6r5nk warm=vllm-7c48b65fbb-b8fxt cold=vllm-7c48b65fbb-wkf8t
+[00:00:13] waiting 30s for the controller to re-score
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-7c48b65fbb-6r5nk                        True   636    0.652  0.600  vm
+  vllm-7c48b65fbb-b8fxt                        True   480    0.515  0.400  vm
+  vllm-7c48b65fbb-wkf8t                        True   102    0.103  0.100  vm
+
+[00:00:45] lowest cost -> Kubernetes should remove: vllm-7c48b65fbb-wkf8t
+[00:00:45] scaled vllm to 2 replica(s)
+[00:00:49] 2 pod(s) ready
+[00:00:49] Kubernetes removed: vllm-7c48b65fbb-wkf8t (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+
+[00:00:49] ===== cache-aware trial 4/5 (mock skew) =====
+[00:00:49] restarting vllm so all 3 pods are the same age with empty caches
+[00:00:49] scaled vllm to 3 replica(s)
+[00:01:03] 3 pod(s) ready
+[00:01:03] this trial: hot=vllm-6d9fddbdc8-972sc  warm=vllm-6d9fddbdc8-wlwsx  cold=vllm-6d9fddbdc8-4bgsn
+[00:01:03] fake knobs set: hot=vllm-6d9fddbdc8-972sc warm=vllm-6d9fddbdc8-wlwsx cold=vllm-6d9fddbdc8-4bgsn
+[00:01:03] waiting 30s for the controller to re-score
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-6d9fddbdc8-4bgsn                        True   102    0.103  0.100  vm
+  vllm-6d9fddbdc8-972sc                        True   636    0.652  0.600  vm
+  vllm-6d9fddbdc8-wlwsx                        True   480    0.515  0.400  vm
+
+[00:01:35] lowest cost -> Kubernetes should remove: vllm-6d9fddbdc8-4bgsn
+[00:01:35] scaled vllm to 2 replica(s)
+[00:01:38] 2 pod(s) ready
+[00:01:38] Kubernetes removed: vllm-6d9fddbdc8-4bgsn (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+
+[00:01:38] ===== cache-aware trial 5/5 (mock skew) =====
+[00:01:38] restarting vllm so all 3 pods are the same age with empty caches
+[00:01:38] scaled vllm to 3 replica(s)
+[00:01:49] 3 pod(s) ready
+[00:01:49] this trial: hot=vllm-64c7b7bb68-w6nd5  warm=vllm-64c7b7bb68-j2lnk  cold=vllm-64c7b7bb68-pv8f9
+[00:01:49] fake knobs set: hot=vllm-64c7b7bb68-w6nd5 warm=vllm-64c7b7bb68-j2lnk cold=vllm-64c7b7bb68-pv8f9
+[00:01:49] waiting 30s for the controller to re-score
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-64c7b7bb68-j2lnk                        True   480    0.515  0.400  vm
+  vllm-64c7b7bb68-pv8f9                        True   102    0.103  0.100  vm
+  vllm-64c7b7bb68-w6nd5                        True   636    0.652  0.600  vm
+
+[00:02:21] lowest cost -> Kubernetes should remove: vllm-64c7b7bb68-pv8f9
+[00:02:21] scaled vllm to 2 replica(s)
+[00:02:25] 2 pod(s) ready
+[00:02:25] Kubernetes removed: vllm-64c7b7bb68-pv8f9 (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+[00:02:25] scaled vllm to 3 replica(s)
+
+[00:02:25] cache-aware: removed the coldest pod in 5 of 5 trial(s) (all runs so far, see /home/user/cache-aware-scale-in/results/scale_in_trials.csv)
+[00:02:25] controller OFF, cost annotations removed
+
+[00:02:25] ===== baseline trial 1/5 (mock skew) =====
+[00:02:25] restarting vllm so all 3 pods are the same age with empty caches
+[00:02:25] scaled vllm to 3 replica(s)
+[00:02:38] 3 pod(s) ready
+[00:02:38] this trial: hot=vllm-69dddc46c8-q2z2k  warm=vllm-69dddc46c8-t7c2v  cold=vllm-69dddc46c8-8jcsw
+[00:02:39] fake knobs set: hot=vllm-69dddc46c8-q2z2k warm=vllm-69dddc46c8-t7c2v cold=vllm-69dddc46c8-8jcsw
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-69dddc46c8-8jcsw                        True   -      -      -      vm
+  vllm-69dddc46c8-q2z2k                        True   -      -      -      vm
+  vllm-69dddc46c8-t7c2v                        True   -      -      -      vm
+
+[00:02:41] scaled vllm to 2 replica(s)
+[00:02:44] 2 pod(s) ready
+[00:02:44] Kubernetes removed: vllm-69dddc46c8-8jcsw (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+
+[00:02:44] ===== baseline trial 2/5 (mock skew) =====
+[00:02:44] restarting vllm so all 3 pods are the same age with empty caches
+[00:02:45] scaled vllm to 3 replica(s)
+[00:02:54] 3 pod(s) ready
+[00:02:54] this trial: hot=vllm-55f99b976-lwprf  warm=vllm-55f99b976-9xrf4  cold=vllm-55f99b976-g8p2j
+[00:02:55] fake knobs set: hot=vllm-55f99b976-lwprf warm=vllm-55f99b976-9xrf4 cold=vllm-55f99b976-g8p2j
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-55f99b976-9xrf4                         True   -      -      -      vm
+  vllm-55f99b976-g8p2j                         True   -      -      -      vm
+  vllm-55f99b976-lwprf                         True   -      -      -      vm
+
+[00:02:57] scaled vllm to 2 replica(s)
+[00:03:00] 2 pod(s) ready
+[00:03:00] Kubernetes removed: vllm-55f99b976-9xrf4 (cost rank 1 of 3, 1 = lowest)
+[FAIL] removed vllm-55f99b976-9xrf4, the cold pod was vllm-55f99b976-g8p2j
+
+[00:03:00] ===== baseline trial 3/5 (mock skew) =====
+[00:03:00] restarting vllm so all 3 pods are the same age with empty caches
+[00:03:00] scaled vllm to 3 replica(s)
+[00:03:11] 3 pod(s) ready
+[00:03:11] this trial: hot=vllm-b7bc8958-7wmj8  warm=vllm-b7bc8958-pk6pj  cold=vllm-b7bc8958-qrtpk
+[00:03:11] fake knobs set: hot=vllm-b7bc8958-7wmj8 warm=vllm-b7bc8958-pk6pj cold=vllm-b7bc8958-qrtpk
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-b7bc8958-7wmj8                          True   -      -      -      vm
+  vllm-b7bc8958-pk6pj                          True   -      -      -      vm
+  vllm-b7bc8958-qrtpk                          True   -      -      -      vm
+
+[00:03:14] scaled vllm to 2 replica(s)
+[00:03:17] 2 pod(s) ready
+[00:03:17] Kubernetes removed: vllm-b7bc8958-pk6pj (cost rank 2 of 3, 1 = lowest)
+[FAIL] removed vllm-b7bc8958-pk6pj, the cold pod was vllm-b7bc8958-qrtpk
+
+[00:03:17] ===== baseline trial 4/5 (mock skew) =====
+[00:03:17] restarting vllm so all 3 pods are the same age with empty caches
+[00:03:17] scaled vllm to 3 replica(s)
+[00:03:30] 3 pod(s) ready
+[00:03:30] this trial: hot=vllm-845d84cd5d-k7nhk  warm=vllm-845d84cd5d-rsrwv  cold=vllm-845d84cd5d-6xpb7
+[00:03:30] fake knobs set: hot=vllm-845d84cd5d-k7nhk warm=vllm-845d84cd5d-rsrwv cold=vllm-845d84cd5d-6xpb7
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-845d84cd5d-6xpb7                        True   -      -      -      vm
+  vllm-845d84cd5d-k7nhk                        True   -      -      -      vm
+  vllm-845d84cd5d-rsrwv                        True   -      -      -      vm
+
+[00:03:32] scaled vllm to 2 replica(s)
+[00:03:36] 2 pod(s) ready
+[00:03:36] Kubernetes removed: vllm-845d84cd5d-k7nhk (cost rank 2 of 3, 1 = lowest)
+[FAIL] removed vllm-845d84cd5d-k7nhk, the cold pod was vllm-845d84cd5d-6xpb7
+
+[00:03:36] ===== baseline trial 5/5 (mock skew) =====
+[00:03:36] restarting vllm so all 3 pods are the same age with empty caches
+[00:03:36] scaled vllm to 3 replica(s)
+[00:03:49] 3 pod(s) ready
+[00:03:49] this trial: hot=vllm-5cf8bd8b47-qqmvw  warm=vllm-5cf8bd8b47-6x8wq  cold=vllm-5cf8bd8b47-jj7pt
+[00:03:49] fake knobs set: hot=vllm-5cf8bd8b47-qqmvw warm=vllm-5cf8bd8b47-6x8wq cold=vllm-5cf8bd8b47-jj7pt
+
+  POD                                          READY  COST   HIT    USAGE  NODE
+  vllm-5cf8bd8b47-6x8wq                        True   -      -      -      vm
+  vllm-5cf8bd8b47-jj7pt                        True   -      -      -      vm
+  vllm-5cf8bd8b47-qqmvw                        True   -      -      -      vm
+
+[00:03:51] scaled vllm to 2 replica(s)
+[00:03:55] 2 pod(s) ready
+[00:03:55] Kubernetes removed: vllm-5cf8bd8b47-qqmvw (cost rank 3 of 3, 1 = lowest)
+[FAIL] removed vllm-5cf8bd8b47-qqmvw, the cold pod was vllm-5cf8bd8b47-jj7pt
+[00:03:55] scaled vllm to 3 replica(s)
+
+[00:03:55] baseline: removed the coldest pod in 1 of 5 trial(s) (all runs so far, see /home/user/cache-aware-scale-in/results/scale_in_trials.csv)
+
+[00:03:55] summary (/home/user/cache-aware-scale-in/results/scale_in_trials.csv):
+  cache-aware  coldest pod removed in 5/5 trials
+  baseline     coldest pod removed in 1/5 trials
+
+  PASS: cache-aware scale-in always removed the coldest pod
+exit 0

@@ -1,0 +1,11 @@
+mode,trial,cold_pod,hot_pod,warm_pod,costs_at_scale_in,removed_pod,removed_cost_rank,coldest_removed
+cache-aware,1,vllm-745d755b49-4dlpl,vllm-745d755b49-hjh64,vllm-745d755b49-hjqxr,"vllm-745d755b49-4dlpl=102 vllm-745d755b49-hjh64=636 vllm-745d755b49-hjqxr=480",vllm-745d755b49-4dlpl,1,1
+cache-aware,2,vllm-64969ff6d8-sj86f,vllm-64969ff6d8-x6fpx,vllm-64969ff6d8-lx89z,"vllm-64969ff6d8-lx89z=480 vllm-64969ff6d8-sj86f=102 vllm-64969ff6d8-x6fpx=636",vllm-64969ff6d8-sj86f,1,1
+cache-aware,3,vllm-7c48b65fbb-wkf8t,vllm-7c48b65fbb-6r5nk,vllm-7c48b65fbb-b8fxt,"vllm-7c48b65fbb-6r5nk=636 vllm-7c48b65fbb-b8fxt=480 vllm-7c48b65fbb-wkf8t=102",vllm-7c48b65fbb-wkf8t,1,1
+cache-aware,4,vllm-6d9fddbdc8-4bgsn,vllm-6d9fddbdc8-972sc,vllm-6d9fddbdc8-wlwsx,"vllm-6d9fddbdc8-4bgsn=102 vllm-6d9fddbdc8-972sc=636 vllm-6d9fddbdc8-wlwsx=480",vllm-6d9fddbdc8-4bgsn,1,1
+cache-aware,5,vllm-64c7b7bb68-pv8f9,vllm-64c7b7bb68-w6nd5,vllm-64c7b7bb68-j2lnk,"vllm-64c7b7bb68-j2lnk=480 vllm-64c7b7bb68-pv8f9=102 vllm-64c7b7bb68-w6nd5=636",vllm-64c7b7bb68-pv8f9,1,1
+baseline,1,vllm-69dddc46c8-8jcsw,vllm-69dddc46c8-q2z2k,vllm-69dddc46c8-t7c2v,"vllm-69dddc46c8-8jcsw=0 vllm-69dddc46c8-q2z2k=0 vllm-69dddc46c8-t7c2v=0",vllm-69dddc46c8-8jcsw,1,1
+baseline,2,vllm-55f99b976-g8p2j,vllm-55f99b976-lwprf,vllm-55f99b976-9xrf4,"vllm-55f99b976-9xrf4=0 vllm-55f99b976-g8p2j=0 vllm-55f99b976-lwprf=0",vllm-55f99b976-9xrf4,1,0
+baseline,3,vllm-b7bc8958-qrtpk,vllm-b7bc8958-7wmj8,vllm-b7bc8958-pk6pj,"vllm-b7bc8958-7wmj8=0 vllm-b7bc8958-pk6pj=0 vllm-b7bc8958-qrtpk=0",vllm-b7bc8958-pk6pj,2,0
+baseline,4,vllm-845d84cd5d-6xpb7,vllm-845d84cd5d-k7nhk,vllm-845d84cd5d-rsrwv,"vllm-845d84cd5d-6xpb7=0 vllm-845d84cd5d-k7nhk=0 vllm-845d84cd5d-rsrwv=0",vllm-845d84cd5d-k7nhk,2,0
+baseline,5,vllm-5cf8bd8b47-jj7pt,vllm-5cf8bd8b47-qqmvw,vllm-5cf8bd8b47-6x8wq,"vllm-5cf8bd8b47-6x8wq=0 vllm-5cf8bd8b47-jj7pt=0 vllm-5cf8bd8b47-qqmvw=0",vllm-5cf8bd8b47-qqmvw,3,0

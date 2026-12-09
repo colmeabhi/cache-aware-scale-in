@@ -1,0 +1,122 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Background}
+Large language models are now served as a utility. A chatbot, a coding assistant or a
+retrieval-augmented question-answering system sends every user request to an inference engine
+that runs the model on a GPU. Because one GPU can only serve a limited number of requests at a time,
+production deployments run several identical copies of the engine, called \emph{replicas}, behind a
+load balancer or router. On Kubernetes, the most widely used container orchestrator
+\cite{burns2016borg,verma2015borg}, each replica is a \emph{pod} and the set of replicas is a
+\emph{Deployment}.
+
+Serving engines such as vLLM \cite{kwon2023pagedattention} and SGLang \cite{zheng2024sglang} keep
+a \emph{prefix cache}: the key and value tensors (the \emph{KV cache}) computed for the tokens of
+earlier prompts. Real prompts share long prefixes, such as a system prompt, a few-shot template, a
+retrieved document or the history of a conversation
+\cite{gim2024promptcache,gao2024cachedattention,zheng2024lmsyschat}. When a new request starts with
+a prefix that is already cached, the engine skips most of its \emph{prefill} computation and the
+first output token is returned sooner. The time to first token (TTFT) is the latency users feel
+most directly \cite{liu2024andes}.
+
+\section{Problem Definition}
+GPU capacity is expensive, so LLM services scale with demand. When traffic drops, an autoscaler
+or an operator lowers the replica count, and the Deployment's ReplicaSet controller must choose
+which pod to delete. That choice is made by a fixed set of rules: unscheduled and not-ready pods go
+first, then pods with a lower \code{controller.kubernetes.io/pod-deletion-cost} annotation, then
+pods that share a node with more replicas, and finally the most recently started pods
+\cite{k8s_replicaset}. None of these rules looks inside the pod. For a stateless web server that
+is harmless, because every replica is interchangeable. For an LLM server it is not: replicas behind
+a prefix-aware router hold \emph{different} prompts in their caches, and deleting the replica that
+holds the most popular prefixes forces every request for those prefixes to pay a full prefill on
+the survivors.
+
+Figure~\ref{fig:intro-problem} shows the situation that motivates this project. Three replicas
+have been warmed by skewed traffic: replica~A holds the most popular system prompt, B holds a
+second one, and C has seen mostly one-off prompts. Scaling from three replicas to two should remove
+C, which loses almost nothing. Kubernetes' default rules, with three pods of similar age, can remove
+any of them.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, every node/.style={font=\small},
+  pod/.style={draw, rounded corners, minimum width=3.2cm, minimum height=1.1cm, align=center}]
+\node[pod, fill=red!15] (a) {replica A\\hit rate 70\%};
+\node[pod, fill=orange!15, below=of a] (b) {replica B\\hit rate 55\%};
+\node[pod, fill=blue!8, below=of b] (c) {replica C\\hit rate 5\%};
+\node[draw, align=center, right=1.6cm of b, minimum height=1.2cm] (k) {Kubernetes\\scale $3\rightarrow2$};
+\draw[-Latex] (a.east) -- (k);\draw[-Latex] (b.east) -- (k);\draw[-Latex] (c.east) -- (k);
+\node[align=left, right=1.2cm of k, yshift=0.7cm, text width=4.6cm] (bad) {\textbf{default:} by age; may delete A\\$\Rightarrow$ popular prompts re-prefilled};
+\node[align=left, right=1.2cm of k, yshift=-0.7cm, text width=4.6cm] (good) {\textbf{cache-aware:} delete C\\$\Rightarrow$ almost nothing lost};
+\draw[-Latex, red!70!black] (k.east) -- (bad.west);
+\draw[-Latex, blue!70!black] (k.east) -- (good.west);
+\end{tikzpicture}
+\caption{The scale-in decision. Kubernetes' default rules do not see the cache, so with equal-age
+pods any replica can be removed; only one choice is harmless.}
+\label{fig:intro-problem}
+\end{figure}
+
+The proposed fix is small on purpose. A controller runs beside the replicas, reads each one's
+cache statistics from its Prometheus \code{/metrics} page every few seconds, computes how valuable
+that cache is right now, and writes the value as the pod's \code{pod-deletion-cost}. Kubernetes
+already deletes the lowest-cost pod first, so no change to vLLM or Kubernetes is needed. The idea
+was proposed in the llm-d project as Option~A of issue \#1152 and closed in September 2026
+without an implementation or an evaluation \cite{llmd_issue1152}.
+
+\section{Research Question}
+The project does not set out to prove that cache-aware scale-in always reduces TTFT. That claim
+would fail in a single unfavourable experiment, and Chapter~\ref{ch:cost} shows why the effect is
+naturally small in many settings: a lost prefix is recomputed once and then cached again, scale-in
+usually happens when load is low, and with three equal pods the default rule already removes the
+cold pod one time in three. The research question is instead:
+
+\begin{quote}
+\emph{When does cache-aware scale-in matter, and by how much?}
+\end{quote}
+
+The answer depends on prompt length, the skew of prefix popularity, the routing policy, the load
+at the moment of scale-in, and the KV-cache budget of each replica. CS~297 builds the background,
+the mechanism and the analytical model needed to ask this question precisely; CS~298 answers it
+with GPU experiments.
+
+\section{Scope}
+\textbf{In scope:} vLLM replicas on one Kubernetes cluster, one GPU per pod, with prefill and
+decode on the same pod; one model (Llama~3~8B \cite{grattafiori2024llama3}); one Deployment scaled
+in by lowering its replica count; prefix-aware routing (llm-d or the repository's own router).
+
+\textbf{Out of scope:} GPU faults; other orchestrators (Ray Serve, Slurm, serverless platforms);
+disaggregated prefill and decode \cite{patel2024splitwise,zhong2024distserve}, whose pods are
+managed by other controllers; moving the cache to another pod \cite{sun2024llumnix} or sharing it
+through a cache layer \cite{liu2025lmcache,qin2026mooncake}. These are discussed as related work
+and future work.
+
+\section{CS 297 Objectives and Deliverables}
+CS~297 is the preparation semester. Its objectives were to (1) learn the background in LLM
+inference and Kubernetes well enough to reason about the problem, (2) survey the literature and
+locate the gap, and (3) build and test the parts of the system that can be validated without GPUs.
+Table~\ref{tab:deliverables} lists the deliverables. The multi-GPU experiments are deliberately left
+for CS~298.
+
+\begin{table}[ht]
+\centering
+\caption{CS 297 deliverables.}
+\label{tab:deliverables}
+\small
+\begin{tabularx}{\textwidth}{@{}l X l l@{}}
+\toprule
+\# & Deliverable & Kind & Chapter \\
+\midrule
+1 & Scoring prototype: counter deltas $\rightarrow$ EWMA $\rightarrow$ cache value $\rightarrow$
+    \code{pod-deletion-cost}; unit-tested on simulated pods & Technical & \ref{ch:scoring} \\
+2 & Cost model and selector simulation: what a lost prefix costs, the best case for any selector, and whether the score finds the right replica & Theoretical, quantitative & \ref{ch:cost} \\
+3 & Scale-in mechanism on a real Kubernetes cluster with simulated vLLM pods & Technical, quantitative & \ref{ch:k8s} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Report Organization}
+Chapter~\ref{ch:background} explains the background: transformer inference, the KV cache, vLLM's
+paged memory and prefix caching, prefix-aware routing, and how Kubernetes scales a Deployment in.
+Chapter~\ref{ch:lit} reviews the literature and states the gap. Chapters~\ref{ch:scoring},
+\ref{ch:cost} and \ref{ch:k8s} present the three deliverables. Chapter~\ref{ch:conclusion}
+summarises the lessons and lays out the CS~298 plan.

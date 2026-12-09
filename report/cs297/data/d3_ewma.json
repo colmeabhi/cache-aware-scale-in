@@ -1,0 +1,509 @@
+{
+ "hits_stop": {
+  "patches_in_40_cycles": 9,
+  "recent_after_1_4_8_cold_cycles": [
+   0.63,
+   0.21608999999999992,
+   0.05188320899999996
+  ],
+  "lifetime_after_20_cold_cycles": 0.45,
+  "cost_before_after": [
+   750,
+   1
+  ]
+ },
+ "idle": {
+  "patches_in_40_cycles": 2,
+  "recent_at_end": 0.9,
+  "cost_before_after": [
+   750,
+   630
+  ]
+ },
+ "rows": {
+  "hits_stop": [
+   {
+    "t": 0,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 5,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 10,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 15,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 20,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 25,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 30,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 35,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 40,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 45,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 50,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 55,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 60,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 65,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 70,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 75,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 80,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 85,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 90,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 95,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 100,
+    "lifetime": 0.8571428571428571,
+    "recent": 0.63,
+    "cost": 441
+   },
+   {
+    "t": 105,
+    "lifetime": 0.8181818181818182,
+    "recent": 0.44099999999999995,
+    "cost": 309
+   },
+   {
+    "t": 110,
+    "lifetime": 0.782608695652174,
+    "recent": 0.3086999999999999,
+    "cost": 216
+   },
+   {
+    "t": 115,
+    "lifetime": 0.75,
+    "recent": 0.21608999999999992,
+    "cost": 151
+   },
+   {
+    "t": 120,
+    "lifetime": 0.72,
+    "recent": 0.15126299999999993,
+    "cost": 106
+   },
+   {
+    "t": 125,
+    "lifetime": 0.6923076923076923,
+    "recent": 0.10588409999999994,
+    "cost": 74
+   },
+   {
+    "t": 130,
+    "lifetime": 0.6666666666666666,
+    "recent": 0.07411886999999995,
+    "cost": 52
+   },
+   {
+    "t": 135,
+    "lifetime": 0.6428571428571429,
+    "recent": 0.05188320899999996,
+    "cost": 36
+   },
+   {
+    "t": 140,
+    "lifetime": 0.6206896551724138,
+    "recent": 0.03631824629999997,
+    "cost": 25
+   },
+   {
+    "t": 145,
+    "lifetime": 0.6,
+    "recent": 0.025422772409999975,
+    "cost": 18
+   },
+   {
+    "t": 150,
+    "lifetime": 0.5806451612903226,
+    "recent": 0.01779594068699998,
+    "cost": 12
+   },
+   {
+    "t": 155,
+    "lifetime": 0.5625,
+    "recent": 0.012457158480899986,
+    "cost": 9
+   },
+   {
+    "t": 160,
+    "lifetime": 0.5454545454545454,
+    "recent": 0.008720010936629989,
+    "cost": 6
+   },
+   {
+    "t": 165,
+    "lifetime": 0.5294117647058824,
+    "recent": 0.006104007655640992,
+    "cost": 4
+   },
+   {
+    "t": 170,
+    "lifetime": 0.5142857142857142,
+    "recent": 0.004272805358948694,
+    "cost": 3
+   },
+   {
+    "t": 175,
+    "lifetime": 0.5,
+    "recent": 0.0029909637512640854,
+    "cost": 2
+   },
+   {
+    "t": 180,
+    "lifetime": 0.4864864864864865,
+    "recent": 0.00209367462588486,
+    "cost": 1
+   },
+   {
+    "t": 185,
+    "lifetime": 0.47368421052631576,
+    "recent": 0.0014655722381194019,
+    "cost": 1
+   },
+   {
+    "t": 190,
+    "lifetime": 0.46153846153846156,
+    "recent": 0.0010259005666835813,
+    "cost": 1
+   },
+   {
+    "t": 195,
+    "lifetime": 0.45,
+    "recent": 0.0007181303966785069,
+    "cost": 1
+   }
+  ],
+  "idle": [
+   {
+    "t": 0,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 5,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 10,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 15,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 20,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 25,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 30,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 35,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 40,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 45,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 50,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 55,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 60,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 65,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 70,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 75,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 80,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 85,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 90,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 95,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 750
+   },
+   {
+    "t": 100,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 105,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 110,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 115,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 120,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 125,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 130,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 135,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 140,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 145,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 150,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 155,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 160,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 165,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 170,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 175,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 180,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 185,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 190,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   },
+   {
+    "t": 195,
+    "lifetime": 0.9,
+    "recent": 0.9,
+    "cost": 630
+   }
+  ]
+ }
+}

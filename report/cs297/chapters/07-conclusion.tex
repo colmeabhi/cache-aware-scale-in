@@ -1,0 +1,143 @@
+\chapter{Lessons, Limitations and CS 298 Plan}
+\label{ch:conclusion}
+
+\section{Summary of CS 297}
+This semester established the problem, its place in the literature, a tested mechanism, and a
+clearer view of what the mechanism still has to prove. The literature review
+(Chapter~\ref{ch:lit}) found extensive work on reusing, compressing, moving and routing KV caches
+and on scaling LLM services out, but I found no published evaluation of cache-aware victim
+selection for an unmodified Kubernetes Deployment; the closest community proposal was closed without an
+implementation.
+
+The three deliverables answer different questions and should be read separately:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Mechanism (Deliverables~1 and~3).} The scorer turns vLLM's counters into a
+  \code{pod-deletion-cost}, and on a real Kubernetes control plane the pod it ranked lowest was the
+  pod removed in five of five trials. This shows that the controller can \emph{steer} Kubernetes.
+\item \textbf{Bound (Deliverable~2, analysis).} An ideal selector that knew each replica's share of
+  cached traffic would reduce the traffic disturbed by a $3\rightarrow2$ scale-in from 33.3\% to
+  15.9\% (16 groups, $s=1$). This bounds what \emph{any} cache-aware rule could achieve.
+\item \textbf{Fidelity (Deliverable~2, simulation).} The prototype's hit-rate score does not reach
+  that bound. In simulation it does no better than the default. Cached tokens per second captures
+  most of the transient benefit when memory is ample. Under memory pressure it lowers steady-state
+  extra prefill by only 2--4\%, against 15--22\% for the best removal in hindsight, a gap that
+  depends on which replicas survive rather than on what the removed one held.
+\end{itemize}
+Whether the controller can identify the right replica under realistic traffic is therefore the
+central open question, and it is the first thing CS~298 will measure.
+
+\section{Lessons Learned}
+\label{sec:lessons}
+\textbf{KV usage is a weak signal.} Because finished requests' blocks are counted as free while
+staying cached (Chapter~\ref{ch:background}), \code{kv\_cache\_usage\_perc} reads near zero on a
+warm but idle replica. In the first cloud run of the benchmark, before this semester, it read about
+zero on all three replicas.
+
+\textbf{A hit rate is not a value.} When every replica can cache what it sees, every hit rate
+saturates and the score cannot separate a busy replica from a quiet one
+(Section~\ref{sec:selectors}, and the 235-versus-69 observation in Chapter~\ref{ch:scoring}). The
+rate of cached tokens served, $\Delta H/\Delta t$, measures the work a replica's cache actually saves
+and performed much better in simulation.
+
+\textbf{Low traffic freezes the estimate.} The rule that ignores intervals with fewer than 256
+lookups protects against noise but leaves an idle replica's score at its last busy value, exactly
+at the moment scale-in decisions are made (Figure~\ref{fig:ewma}b).
+
+\textbf{Interfaces drift.} vLLM renamed its prefix-cache metrics three times. A controller that
+depends on an engine's metrics must discover them rather than hard-code them.
+
+\textbf{Fair baselines take care.} Without restarting pods before each trial, Kubernetes' age
+rule makes the baseline deterministic, and without removing stale annotations the baseline is
+secretly cache-aware. Both mistakes would have produced a misleading comparison.
+
+\section{Limitations}
+No GPU experiment has been run as part of CS~297: the TTFT effect of cache-aware scale-in has
+been modelled and simulated but not measured. The scorer's weights are chosen, not fitted. The
+mechanism was tested on one node with simulated pods and five trials per arm. The default policy is
+modelled as uniform. The cost model and the simulation ignore queueing and treat prefix groups as
+indivisible.
+
+\section{CS 298 Plan}
+\label{sec:cs298}
+CS~298 runs the GPU stages already built in the repository and answers the research question
+with measurements. All GPU work uses one g6.12xlarge instance (4$\times$L4, three replicas of
+Llama~3~8B). Changes to the code are limited to configuration and small fixes. The one exception is
+the cached-tokens-per-second signal, a one-line alternative in \code{scoring.py}, which is needed to
+test H0.
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Calibration (January).} On one L4 GPU, measure TTFT for a cold and a warm prompt at
+  several prefix lengths, and confirm the metric names of the installed vLLM. This replaces the 50\%
+  MFU assumption in $T_{\text{miss}}(L)$ with a measured value.
+\item \textbf{Selector fidelity, H0 (January--February), before the full matrix.} On the same
+  recorded request trace, warm three real replicas, log every selector's choice at the moment of
+  scale-in (prototype weights 0.7/0.3, hit-rate-only weights, and cached tokens/s), then replay the
+  remainder of the trace three times, once with each replica removed, and measure the extra prefill
+  work each removal causes. This directly tests whether the score picks the least-damage replica,
+  and it doubles as the weight sweep. Six traces (two workloads from Chapter~\ref{ch:cost}, three
+  seeds each) give 18 runs.
+\item \textbf{Mechanism with real caches (February).} Repeat Deliverable~3 on the GPU replicas
+  with 20 trials per arm instead of five, recording each pod's ready time so that the default's
+  actual selection rule can be identified rather than assumed.
+\item \textbf{Experiment matrix (February--March).} Default vs.\ cache-aware scale-in, using the
+  selector that H0 supports, five trials per arm per condition, with one factor changed at a time
+  (Table~\ref{tab:matrix}). The three H2 conditions (the control and the two memory-pressure conditions) use the three-removal replay of H0
+  instead of two arms: each trace is replayed once with each replica removed, which gives the
+  default (mean of the three), the oracle (best of the three) and the deployed score's choice from
+  the same trace, so the default--oracle and default--score gaps are reported separately.
+\item \textbf{Analysis and writing (April).} Final report, and an arXiv preprint if the results
+  warrant it.
+\end{enumerate}
+
+\begin{table}[ht]
+\centering
+\caption{Planned CS 298 experiment matrix: 11 conditions, five trials each, three L4 replicas;
+two arms per condition, except the three H2 conditions, which use three replays per trial. Each
+row changes one factor from the baseline (bold) or, for H2, from the 8-group control at 4.5K.}
+\label{tab:matrix}
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llllllll@{}}
+\toprule
+Condition & Groups $G$ & Prefix $L$ & Working set & Zipf $s$ & Rate (req/s) & Routing & Tests \\
+\midrule
+\textbf{Baseline} & \textbf{8} & \textbf{1.8K} & \textbf{14K} & \textbf{1.0} & \textbf{4} & \textbf{prefix-aware} & -- \\
+Prefix length & 8 & 4K, 7K & 32K, 56K & 1.0 & 4 & prefix-aware & H1 \\
+Pressure control & 8 & 4.5K & 36K & 1.0 & 4 & prefix-aware & H2 \\
+Memory pressure & 24, 40 & 4.5K & 108K, 180K & 1.0 & 4 & prefix-aware & H2 \\
+Skew & 8 & 1.8K & 14K & 0.5, 1.5 & 4 & prefix-aware & H3 \\
+Routing control & 8 & 1.8K & 14K & 1.0 & 4 & round-robin & H3 \\
+Load & 8 & 1.8K & 14K & 1.0 & 2, 8 & prefix-aware & H4 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Design choices behind the matrix.} H1 varies prefix length while keeping the working set
+below the two-replica budget (about 85,000 tokens), so that recomputation cost changes without
+memory pressure. H2 holds the prefix length at 4.5K and changes only the number of groups: 36,000
+tokens fit on two L4 replicas (the control), 108,000 fit on three but not on two, and 180,000 fit on
+neither. The baseline cannot serve as H2's control, because it differs in prefix length as well as
+in group count. H3 varies skew
+under fixed prefix-aware routing, and uses round-robin as a separate control.
+
+\textbf{Requests per window.} At 4 requests per second, a 30-second window holds about 120
+requests. A per-window p99 would then rest on one or two requests, so I will report p50 and p90 per
+window and compute p99 only over the first window pooled across the five trials of a condition
+(about 600 requests, so the p99 rests on about six). The high-load condition (8 req/s) doubles these
+counts. Client-side TTFT will be cross-checked against vLLM's server-side histogram.
+
+\textbf{Budget.} At about eight minutes per run, the matrix's 125 runs (eight conditions with two
+arms, three with three replays, five trials each) take about 17 GPU-hours.
+The H0 study, the mechanism trials and calibration add about 6 more. With a buffer for reruns, the
+total is about 25--35 GPU-hours on the g6.12xlarge. Its small KV budget (about 43,000 tokens per
+replica) is what makes the memory-pressure regime reachable at all.
+
+\enlargethispage{2\baselineskip}
+\section{Future Work}
+Beyond CS~298: using vLLM's KV-cache events to know exactly which prefixes a replica holds; a
+\emph{partition-aware} selector that estimates which set of survivors will overflow least after
+the ring is rebuilt (Section~\ref{sec:selectors}); asking the router to drain new prefixes away from
+the chosen replica shortly before a planned scale-in (Option~C of llm-d \#1152
+\cite{llmd_issue1152}); a guard that preserves node spreading on multi-node clusters; and extending
+the idea to disaggregated prefill/decode deployments and to shared cache tiers such as LMCache
+\cite{liu2025lmcache}, where the value of a replica's local cache depends on what the tier already
+holds.

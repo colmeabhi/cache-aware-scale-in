@@ -1,0 +1,13 @@
+main.pdf
+*.aux
+/*.log
+chapters/*.log
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.out
+*.toc
+*.lof
+*.lot
+chapters/*.aux

@@ -1,0 +1,41 @@
+\chapter{Reproducing the Results}
+\label{app:repro}
+
+All code is public \cite{repo}. The results in this report were produced at commit \code{6082ce4}
+of \url{https://github.com/colmeabhi/cache-aware-scale-in}; the report sources, scripts and raw
+outputs are in \code{report/cs297/}.
+
+\section*{Deliverable 1}
+\begin{lstlisting}[language=bash]
+pip install -r requirements.txt
+make test                                            # 39 tests + 3-pod scenario
+PYTHONPATH=. python3 report/cs297/scripts/d3_ewma.py   # Figure 4.2 (both traces)
+\end{lstlisting}
+
+\section*{Deliverable 2}
+\begin{lstlisting}[language=bash]
+python3 report/cs297/scripts/cost_model.py                     # Figures 5.1-5.3, Tables 5.1-5.2
+PYTHONPATH=. python3 report/cs297/scripts/selector_sim.py     # Table 5.3, Figure 5.4
+\end{lstlisting}
+
+\section*{Deliverable 3}
+On any machine with Docker and kind (or an existing cluster reachable by \code{kubectl}):
+\begin{lstlisting}[language=bash]
+stage2_mock_cluster/setup.sh             # creates a kind cluster if none is reachable
+TRIALS=5 stage2_mock_cluster/eval.sh     # writes results/scale_in_trials.csv
+\end{lstlisting}
+For this report the same scripts were run against a single-node k3s cluster, after
+pointing \code{kubectl} at it:
+\begin{lstlisting}[language=bash]
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+\end{lstlisting}
+
+\section*{Building this report}
+\begin{lstlisting}[language=bash]
+cd report/cs297 && make      # latexmk -pdf main.tex
+\end{lstlisting}
+
+\section*{Traceability}
+Every number in this report is traceable to a file in
+\code{report/cs297/data/} or to the scripts above. Every reference was checked against the arXiv
+API or its DOI record.

@@ -1,0 +1,221 @@
+\chapter{Literature Review}
+\label{ch:lit}
+
+\section{Overview}
+I reviewed the literature in seven groups, chosen to answer one question from several
+directions: \emph{has anyone already decided which LLM replica to remove by the value of its cache,
+and if not, what nearby work bounds the answer?} The groups are serving engines and scheduling
+(Section~\ref{sec:lit-engines}); KV-cache reuse (\ref{sec:lit-reuse}); KV-cache compression and
+eviction (\ref{sec:lit-evict}); disaggregation and cache migration (\ref{sec:lit-disagg});
+cache- and load-aware routing (\ref{sec:lit-routing}); autoscaling and elastic model serving
+(\ref{sec:lit-autoscale}); and workloads and caching theory (\ref{sec:lit-workload}).
+Section~\ref{sec:lit-gap} compares the closest systems and states the gap.
+
+\textbf{Search scope.} I searched arXiv (cs.DC, cs.LG, cs.OS) and the proceedings of the systems
+and machine-learning venues where LLM serving work appears (OSDI, SOSP, NSDI, USENIX ATC, EuroSys,
+ASPLOS, ISCA, HPCA, SIGCOMM, MLSys, NeurIPS, ICML, ICLR), using combinations of \emph{scale-in},
+\emph{scale-down}, \emph{autoscaling}, \emph{KV cache}, \emph{prefix cache} and \emph{LLM serving}.
+I also checked the issue trackers of vLLM, llm-d and the Gateway API Inference Extension. The search
+closed in December 2026. All 63 papers cited were checked against their arXiv or DOI records. Broad surveys of efficient
+LLM inference \cite{zhou2024survey} and the practitioner view in Kiely's book
+\cite{kiely2025inference} were used as maps of the field.
+
+\section{LLM Serving Engines and Scheduling}
+\label{sec:lit-engines}
+\textbf{Orca} \cite{yu2022orca} made iteration-level scheduling the standard for generative models:
+by scheduling at the granularity of one decode step, new requests join a running batch
+immediately. \textbf{vLLM} \cite{kwon2023pagedattention} added PagedAttention, which manages the KV
+cache in fixed-size blocks and nearly eliminates fragmentation; it reported 2--4$\times$ the
+throughput of earlier systems at the same latency. vLLM is the engine used in this project, and its
+block design is what makes prefix sharing possible. \textbf{vAttention} \cite{prabhu2025vattention}
+argues that the same benefit can be obtained with CUDA virtual memory while keeping attention
+kernels unchanged. \textbf{FlashAttention} \cite{dao2022flashattention} reorganises the attention
+computation to reduce memory traffic and is the kernel underneath most engines.
+
+Several systems improve scheduling on top of continuous batching. \textbf{Sarathi} and
+\textbf{Sarathi-Serve} \cite{agrawal2023sarathi,agrawal2024sarathiserve} split prefills into chunks
+and piggyback decodes on them, trading a small amount of TTFT for much lower decode stalls.
+\textbf{FastServe} \cite{wu2023fastserve} uses preemptive, skip-join multi-level feedback queues to
+reduce job completion time, and \textbf{DeepSpeed-FastGen} \cite{holmes2024fastgen} uses a
+``dynamic SplitFuse'' policy with the same intent as chunked prefill. \textbf{FlexGen}
+\cite{sheng2023flexgen} targets the opposite regime, throughput-oriented inference on a single GPU
+by offloading weights and KV cache to CPU and disk. Speculative decoding \cite{leviathan2023speculative}
+speeds up the decode phase with a draft model. \textbf{QLM} \cite{patke2024qlm} manages request
+queues to meet service-level objectives (SLOs), and \textbf{Andes} \cite{liu2024andes} argues that
+TTFT and the pace of the token stream together define user-perceived quality.
+
+\emph{Relevance.} These systems optimise a single replica. They explain why TTFT is dominated by
+prefill and why a burst of cache misses also slows other requests in the same batch, but none of them
+considers what happens to a replica's cache when the replica is removed.
+
+\section{KV-Cache Reuse and Prefix Caching}
+\label{sec:lit-reuse}
+\textbf{Prompt Cache} \cite{gim2024promptcache} precomputes attention states for reusable prompt
+modules and reports TTFT reductions of up to 8$\times$ on GPUs and 60$\times$ on CPUs for long prompts.
+\textbf{SGLang} \cite{zheng2024sglang} introduced RadixAttention, which keeps the KV cache of all
+past requests in a radix tree with LRU eviction and reuses any matching prefix automatically; it
+also showed that a cache-aware scheduling order raises the hit rate. \textbf{ChunkAttention}
+\cite{ye2024chunkattention} and \textbf{Hydragen} \cite{juravsky2024hydragen} change the attention
+kernel itself so that requests sharing a prefix also share the memory reads of that prefix.
+\textbf{BatchLLM} \cite{zheng2024batchllm} identifies common prefixes across a whole offline batch
+ahead of time, and \textbf{Marconi} \cite{pan2025marconi} studies prefix caching for hybrid models in
+which recurrent layers make partial reuse harder, using an admission and eviction policy that weighs
+reuse likelihood against the compute saved.
+
+A second line of work keeps KV caches beyond GPU memory. \textbf{CachedAttention}
+\cite{gao2024cachedattention} (also called AttentionStore) saves the KV cache of multi-turn
+conversations to host memory and disk so that later turns skip recomputation; \textbf{Pensieve}
+\cite{yu2025pensieve} does the same with a GPU--CPU cache for stateful chat serving.
+\textbf{CacheGen} \cite{liu2024cachegen} compresses KV caches into a bitstream so they can be
+loaded over the network faster than they can be recomputed, and \textbf{CacheBlend}
+\cite{yao2025cacheblend} reuses the caches of retrieved documents in retrieval-augmented generation
+even when they are not a prefix, by recomputing a small subset of tokens. \textbf{LMCache}
+\cite{liu2025lmcache} packages these ideas as an open-source KV-cache layer that vLLM can use to
+offload and share caches across engines, and \textbf{Mooncake} \cite{qin2026mooncake}, the
+serving platform of Moonshot AI's Kimi, builds an entire disaggregated architecture around a
+distributed KV-cache pool.
+
+\emph{Relevance.} This group establishes that cached prefixes are valuable: the reported
+savings are large, especially for long prompts. It also offers the main \emph{alternative} to my
+approach: if caches survive in a shared CPU or SSD tier, losing a replica costs less. A shared
+tier, however, is an extra system to deploy and operate, and loading a cache over the network still
+costs time \cite{liu2024cachegen}. Cache-aware scale-in is complementary and needs no new
+infrastructure.
+
+\section{KV-Cache Compression and Eviction}
+\label{sec:lit-evict}
+Inside a single request, several methods keep only the most useful parts of the KV cache.
+\textbf{H$_2$O} \cite{zhang2023h2o} keeps ``heavy-hitter'' tokens that receive most attention,
+\textbf{Scissorhands} \cite{liu2023scissorhands} relies on the observation that important tokens
+stay important, and \textbf{StreamingLLM} \cite{xiao2024streamingllm} keeps a few initial
+``attention sink'' tokens plus a sliding window. \textbf{KIVI} \cite{liu2024kivi} quantizes the
+cache to 2~bits. At the architecture level, MQA \cite{shazeer2019mqa}, GQA \cite{ainslie2023gqa} and
+DeepSeek-V2's multi-head latent attention \cite{deepseek2024v2} shrink the cache per token.
+
+Across requests, the replacement policy matters. Belady's optimal policy \cite{belady1966study}
+evicts the item used furthest in the future; LRU approximates it for workloads with temporal
+locality, and vLLM and SGLang both use LRU over free blocks.
+
+\emph{Relevance.} These methods change \emph{how much} a replica can cache, which changes the
+KV budget in the cost model of Chapter~\ref{ch:cost}, and they show that the \emph{size} of a cache
+and its \emph{value} are different quantities. This is the reason my score weights the measured hit
+rate above KV usage.
+
+\section{Disaggregation and Cache Migration}
+\label{sec:lit-disagg}
+\textbf{Splitwise} \cite{patel2024splitwise} and \textbf{DistServe} \cite{zhong2024distserve} run
+prefill and decode on different machines, because their resource needs differ, and transfer the KV
+cache between them; \textbf{TetriInfer} \cite{hu2024tetriinfer} combines disaggregation with
+chunked prefill and length-aware scheduling, and \textbf{Mooncake} \cite{qin2026mooncake} adds a
+KV-cache-centric global scheduler. \textbf{DéjàVu} \cite{strati2024dejavu} streams KV caches between
+workers for fault tolerance and to separate prompt processing from generation.
+
+\textbf{Llumnix} \cite{sun2024llumnix} is the closest work in spirit. It migrates running requests,
+with their KV caches, between vLLM instances at run time, to balance load, reduce interference and
+de-fragment memory; it also uses migration to drain an instance before it is removed during
+auto-scaling. Llumnix therefore addresses scale-in by \emph{moving} state, at the cost of a
+custom global scheduler and engine changes. My approach addresses the same moment by
+\emph{choosing} which state to lose, with no engine changes.
+
+\emph{Relevance.} Disaggregated deployments are managed by controllers other than a single
+ReplicaSet, so \code{pod-deletion-cost} does not apply to them directly; they are out of scope and
+listed as future work.
+
+\section{Cache- and Load-Aware Routing}
+\label{sec:lit-routing}
+Consistent hashing \cite{karger1997consistent} was designed to spread web cache contents across
+servers so that adding or removing a server moves few keys, the same property a prefix-aware LLM
+router needs. The power of two choices \cite{mitzenmacher2001power} shows that sampling two servers
+and picking the less loaded one sharply reduces the maximum load, and it underlies many
+load-aware routers.
+
+For LLMs, \textbf{Preble} \cite{srivatsa2025preble} is the first distributed prompt scheduler that
+co-optimises KV-cache reuse and load across GPUs; it showed large latency improvements over
+round-robin placement on workloads with long shared prompts. SGLang's router follows the same
+pattern \cite{zheng2024sglang}. \textbf{DLPM} \cite{cao2025dlpm} studies the tension between
+prefix locality and fairness between clients. In the Kubernetes ecosystem, the Gateway API
+Inference Extension \cite{gie} and llm-d \cite{llmd_docs} implement prefix-cache-aware endpoint
+picking.
+
+\emph{Relevance.} Cache-aware routing is the reason replicas end up with different caches, and
+therefore the precondition for this project. All of these routers react \emph{after} a replica has
+gone (its keys are remapped); none influences which replica goes.
+
+\section{Autoscaling and Elastic Model Serving}
+\label{sec:lit-autoscale}
+\textbf{Classical model serving.} \textbf{Clipper} \cite{crankshaw2017clipper} introduced a
+general-purpose low-latency prediction serving layer with caching and adaptive batching.
+\textbf{Clockwork} \cite{gujarati2020clockwork} achieves predictable tail latency by controlling
+every source of variability centrally. \textbf{INFaaS} \cite{romero2021infaas} automatically
+selects model variants and scales them; \textbf{MArk} \cite{zhang2019mark} combines cloud
+instance types with SLO-aware scaling; \textbf{AlpaServe} \cite{li2023alpaserve} uses model
+parallelism for statistical multiplexing across bursty workloads.
+
+\textbf{LLM-specific scaling.} \textbf{ServerlessLLM} \cite{fu2024serverlessllm} reduces LLM
+cold-start time with fast checkpoint loading and locality-aware placement, and
+\textbf{BlitzScale} \cite{zhang2024blitzscale} scales out live by multicasting parameters over the
+network. \textbf{SpotServe} \cite{miao2024spotserve} serves LLMs on preemptible instances by
+migrating state before preemption; \textbf{DynamoLLM} \cite{stojkovic2025dynamollm} reconfigures
+clusters for energy efficiency; \textbf{Aladdin} \cite{nie2024aladdin} jointly decides placement and
+scaling under SLOs; \textbf{Mélange} \cite{griggs2024melange} picks a cost-efficient mix of GPU types.
+At the cluster level, Borg, Omega and Kubernetes \cite{verma2015borg,schwarzkopf2013omega,burns2016borg}
+supply the mechanisms, and Google's Autopilot \cite{rzadca2020autopilot} sets replica counts and
+resource limits from historical usage.
+
+\emph{Relevance.} Almost all of this work is about scale-\emph{out} (how fast a new replica becomes
+useful) or about \emph{how many} replicas to run. The works that treat the state of a departing replica
+explicitly are SpotServe (for preemption) and Llumnix, both by migration. None chooses the victim replica by the
+value of its cache.
+
+\section{Workloads and Caching Theory}
+\label{sec:lit-workload}
+Whether prefix caching pays off depends on the workload. Breslau et al. \cite{breslau1999zipf}
+showed that web requests follow a Zipf-like popularity distribution and derived the hit ratio this
+implies for a cache of a given size; the load generator in this project draws prefixes from a Zipf
+distribution for the same reason. For LLMs, \textbf{LMSYS-Chat-1M} \cite{zheng2024lmsyschat}
+provides one million real conversations, the Splitwise traces \cite{patel2024splitwise} characterise
+production prompt and output lengths at Azure, and \textbf{BurstGPT} \cite{wang2024burstgpt}
+documents the burstiness and daily patterns of real LLM service traffic; the troughs in such
+traces are exactly when scale-in happens. Mooncake \cite{qin2026mooncake} and CachedAttention \cite{gao2024cachedattention}
+report high prefix reuse in production chat traffic. Kaplan et al.'s scaling-law paper
+\cite{kaplan2020scaling} supplies the $2P$ FLOPs-per-token rule used in the cost model.
+
+\section{Research Gap}
+\label{sec:lit-gap}
+Table~\ref{tab:gap} compares the systems closest to this project on four properties: whether they
+use cache contents in their decision, whether they handle scale-in, whether they work with an
+unmodified Kubernetes Deployment, and whether they publish an evaluation of scale-in.
+
+\begin{table}[ht]
+\centering
+\caption{Closest related work. ``Cache-aware'' means the decision uses what a replica has cached.}
+\label{tab:gap}
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lcccc@{}}
+\toprule
+System & Cache-aware & Scale-in & Stock Kubernetes & Scale-in evaluated \\
+\midrule
+Preble \cite{srivatsa2025preble}, SGLang router \cite{zheng2024sglang} & \yes & \no & \no & \no \\
+Gateway API Inference Ext. / llm-d \cite{gie,llmd_docs} & \yes & \no & \yes & \no \\
+LMCache \cite{liu2025lmcache}, Mooncake \cite{qin2026mooncake} & \yes & partly (shared tier) & \no & \no \\
+Llumnix \cite{sun2024llumnix} & \yes & \yes (migration) & \no & \no \\
+SpotServe \cite{miao2024spotserve} & \no & preemption & \no & preemption only \\
+ServerlessLLM \cite{fu2024serverlessllm}, BlitzScale \cite{zhang2024blitzscale} & \no & scale-out & \no & \no \\
+HPA \cite{k8s_hpa}, Autopilot \cite{rzadca2020autopilot} & \no & \yes (count only) & \yes & \no \\
+llm-d issue \#1152, Option A \cite{llmd_issue1152} & \yes & \yes & \yes & \no \ (closed, unbuilt) \\
+llm-operator \cite{llm_operator} & \yes & \yes & \yes & \no \ (no results) \\
+\textbf{This project} & \yes & \yes & \yes & CS 298 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\enlargethispage{2\baselineskip}
+Two facts stand out. First, the community has identified the problem: llm-d issue \#1152 proposed
+``control pod selection order during scale-down'' and listed the \code{pod-deletion-cost} annotation
+as Option~A, but the issue was closed as not planned after 90 days without activity
+\cite{llmd_issue1152}, and a small open-source operator implements a similar ``CacheAware''
+scale-down without releases or published results \cite{llm_operator}. Second, within the search
+scope above I found no published evaluation of cache-aware victim selection for an unmodified
+Kubernetes Deployment: no paper measures how much the choice of which replica to remove costs in
+TTFT, or under which conditions a smarter choice helps. The contribution of this project is therefore not the mechanism itself, which is
+intentionally simple, but a working implementation and a measurement of \emph{when it matters}.

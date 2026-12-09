@@ -1,0 +1,222 @@
+\chapter{Deliverable 1: Scoring Prototype}
+\label{ch:scoring}
+
+\section{Objective}
+The first deliverable answers a narrow question: \emph{given only what a vLLM pod publishes on its
+\code{/metrics} page, can we compute a number that ranks replicas by how much their cache is worth
+right now, and write it where Kubernetes will use it?} The work was done without GPUs, against
+simulated vLLM pods, so that every rule of the scorer could be tested in isolation before it meets
+real hardware.
+
+\section{Design}
+Figure~\ref{fig:loop} shows one cycle of the controller. Every five seconds it lists the vLLM pods
+through the Kubernetes API, scrapes each pod's metrics, updates a small per-pod history, computes a
+score, and patches the pod's annotation only if the score moved enough to matter.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=0.35cm and 0.45cm, every node/.style={font=\small},
+  box/.style={draw, rounded corners, align=center, minimum height=1cm, text width=2.35cm}]
+\node[box] (list) {list pods\\\code{app=vllm}};
+\node[box, right=of list] (scrape) {scrape\\\code{/metrics}};
+\node[box, right=of scrape] (score) {deltas $\rightarrow$ EWMA\\$\rightarrow$ value};
+\node[box, right=of score] (patch) {patch cost\\if $|\Delta|\ge 25$};
+\draw[-Latex] (list) -- (scrape); \draw[-Latex] (scrape) -- (score); \draw[-Latex] (score) -- (patch);
+\draw[-Latex] (patch.south) -- ++(0,-0.6) -| node[pos=0.25, below]{sleep until 5\,s have passed} (list.south);
+\end{tikzpicture}
+\caption{One controller cycle (\code{cacheaware/controller.py}).}
+\label{fig:loop}
+\end{figure}
+
+\subsection{From lifetime counters to a recent hit rate}
+vLLM reports the number of prompt tokens looked up in the prefix cache ($Q$) and the number found
+($H$) as counters that grow from the moment the process starts. Their ratio is the
+\emph{lifetime} hit rate, which cannot tell a pod that is useful now from one that was useful an hour
+ago. The scorer keeps the previous reading for each pod and computes the hit rate of the last
+interval,
+\begin{equation}
+r_t = \frac{H_t - H_{t-1}}{Q_t - Q_{t-1}},
+\end{equation}
+then smooths it with an exponentially weighted moving average (EWMA),
+\begin{equation}
+\hat r_t = \alpha\, r_t + (1-\alpha)\, \hat r_{t-1}, \qquad \alpha = 0.3 .
+\end{equation}
+Three rules make the estimate robust (\code{PodHistory.update} in \code{cacheaware/scoring.py}):
+\begin{itemize}[leftmargin=*]
+\item \textbf{Idle intervals teach nothing.} If fewer than 256 tokens were looked up in an
+  interval, $\hat r$ is left unchanged; otherwise three hits in four lookups would look like a
+  confident 75\%.
+\item \textbf{Counter resets start over.} If $Q_t < Q_{t-1}$, the pod restarted; its history is
+  discarded and rebuilt from the new values.
+\item \textbf{First sample.} A pod seen for the first time is given its lifetime rate, which for a
+  fresh pod is unknown and scores as zero.
+\end{itemize}
+
+\subsection{From a hit rate to a deletion cost}
+The cache value combines usefulness and quantity, with weights that favour usefulness:
+\begin{equation}
+v = w_h\, \hat r + w_u\, u + w_i\, f, \qquad (w_h, w_u, w_i) = (0.7, 0.3, 0),
+\label{eq:value}
+\end{equation}
+where $u$ is the KV-cache usage gauge and $f$ an optional in-flight-requests fraction, disabled by
+default because Kubernetes' grace period already protects in-flight requests. The weights are
+normalised and clamped so that $v\in[0,1]$, and the annotation is the integer
+$\mathrm{cost} = \mathrm{round}(1000\,v)$. The weights are a design choice, not a fitted result;
+the CS~298 plan (Section~\ref{sec:cs298}) compares them with hit-rate-only weights and with an
+alternative signal.
+
+\textbf{A known weakness of the hit rate.} A hit \emph{rate} measures how useful a replica's cache
+is per lookup, not how much traffic it serves. The first cloud run of the benchmark, made before
+this semester on three A100 GPUs, showed the difference directly: the prefix-affinity router sent
+235 requests to one replica and 69 to another, yet all three replicas reached a token hit rate of
+about 95\% and costs of 663, 666 and 677, because every replica could cache every prefix it saw. By
+Equation~\ref{eq:value} the three replicas were almost equally valuable, although removing the busy
+one would have disturbed more than three times as much traffic. Chapter~\ref{ch:cost} measures how
+much this weakness costs in simulation.
+
+Two safety rules govern writes. A pod whose scrape fails keeps its previous cost, because writing
+zero on a network error could get the hottest pod deleted. A new cost is written only if it differs
+from the one on the pod by at least 25 (the \emph{dead band}), which keeps API-server writes rare, as
+the Kubernetes documentation asks \cite{k8s_replicaset}. Each write also adds four explanatory
+annotations (recent hit rate, KV usage, value and timestamp) so that \code{kubectl describe pod}
+shows why a pod has the cost it has. Listing~\ref{lst:handle} shows the core of the per-pod logic.
+
+\begin{lstlisting}[language=Python, caption={Per-pod scoring in \code{Controller.handle\_pod} (abridged).}, label={lst:handle}]
+try:
+    text = self.backend.scrape(pod)
+except Exception as exc:          # leave the old cost: never write 0 on a blip
+    report.action = "error"; return report
+sample  = sample_from_text(text)                       # parse /metrics
+history = self.histories.setdefault(pod.name, PodHistory())
+report.hit_rate = history.update(sample, self.s.ewma_alpha, self.s.min_tokens)
+report.value = cache_value(report.hit_rate, sample.kv_usage, inflight, self.s.weights)
+report.cost  = deletion_cost(report.value, self.s.cost_scale)
+if not worth_patching(report.previous_cost, report.cost, self.s.min_delta):
+    report.action = "kept"; return report               # inside the dead band
+self.backend.annotate(pod, {COST_ANNOTATION: str(report.cost), ...})
+\end{lstlisting}
+
+\subsection{Metric names across vLLM versions}
+\label{sec:metric-names}
+The prefix-cache metrics have been renamed several times. The parser keeps a list of every
+known spelling, newest first, and records which one it found (Table~\ref{tab:metricnames}). The
+fourth spelling was discovered when the stage~5 benchmark was first run on vLLM 0.32 on a cloud GPU,
+before this semester's work; adding it took one line and one unit test built from the real page.
+
+\begin{table}[ht]
+\centering
+\caption{Prefix-cache signal names recognised by \code{cacheaware/vllm\_metrics.py}.}
+\label{tab:metricnames}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+vLLM generation & Metric names \\
+\midrule
+V0 engine & \code{vllm:gpu\_prefix\_cache\_hit\_rate} (lifetime gauge only) \\
+early V1 & \code{vllm:gpu\_prefix\_cache\_queries}, \code{\_hits} \\
+later V1 & \code{vllm:prefix\_cache\_queries}, \code{\_hits} \\
+0.32 & \code{vllm:prefix\_cache\_queries\_total}, \code{\_hits\_total} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Testing Method}
+The scorer is tested at three levels:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Unit tests} of each rule: metric parsing for every name generation, EWMA
+  smoothing, idle intervals, counter resets, the dead band, weight normalisation, and the
+  controller's behaviour on scrape errors and in dry-run mode.
+\item \textbf{A scenario test} that starts three simulated vLLM pods
+  (\code{cacheaware/fake\_vllm.py}) as separate processes, with lifetime hit rates of 70\%, 55\%
+  and 5\%, and runs the real controller loop against them over HTTP.
+\item \textbf{Two behavioural traces} that feed the real \code{PodHistory} class (a) a pod whose
+  requests keep arriving but stop hitting the cache, and (b) a pod that stops receiving requests
+  altogether, to show how the lifetime and the recent hit rate differ in each case.
+\end{enumerate}
+The simulated pods implement the same \code{/metrics} format and a streaming
+\code{/v1/completions} endpoint, with a hit rate and usage that can be changed at run time. The same
+simulator is reused in Deliverable~3.
+
+\section{Results}
+All 39 tests in the repository pass (Table~\ref{tab:tests}); the full log is in
+\code{report/cs297/data/make\_test.log}. Tests of the load generator, report builder and router are
+included because Deliverable~3 and CS~298 depend on them.
+
+\begin{table}[ht]
+\centering
+\caption{Automated tests, run with \code{make test} at commit \code{6082ce4}.}
+\label{tab:tests}
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llr@{}}
+\toprule
+Test file & What it covers & Tests \\
+\midrule
+\code{test\_scoring.py} & EWMA, deltas, resets, idle intervals, weights, dead band & 12 \\
+\code{test\_vllm\_metrics.py} & parser and all four metric-name generations & 6 \\
+\code{test\_controller.py} & ranking, dead band, scrape errors, dry run & 4 \\
+\code{test\_metrics\_exporter.py} & the controller's own Prometheus metrics & 3 \\
+\code{test\_loadgen.py} & prefixes, Zipf skew, TTFT percentiles & 5 \\
+\code{test\_report.py} & trial summaries and aggregation & 4 \\
+\code{test\_router.py} & consistent-hash affinity, failover, minimal key movement & 5 \\
+\midrule
+\textbf{Total} & & \textbf{39 passed} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The scenario test reproduced the intended ranking exactly (Table~\ref{tab:scenario}). In this test
+only the hit rate is weighted, so the costs equal the hit rates times 1000.
+
+\begin{table}[ht]
+\centering
+\caption{Scenario test output: three simulated pods, real controller loop.}
+\label{tab:scenario}
+\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Pod & Recent hit rate & Cost & Verdict \\
+\midrule
+pod-a & 0.70 & 700 & kept \\
+pod-b & 0.55 & 550 & kept \\
+pod-c & 0.05 & 50 & removed on scale-in \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:ewma} shows the two traces. In both, a pod serves 2,000 prompt tokens per cycle at
+a 90\% hit rate for the first 100\,s.
+
+\textbf{(a) Requests continue but stop hitting.} From $t=100$\,s the pod still receives 2,000
+tokens per cycle, but none of them are found in its cache, for example because its popular
+prefixes went out of use. The lifetime hit rate, which is what the raw counters give, is still 45\%
+after another 100\,s of zero hits. The recent hit rate falls to 0.63 after one cycle, 0.22 after four
+and 0.05 after eight, so the pod's cost drops from 750 to 1 and falls below that of a genuinely warm
+pod within about 20\,s. The dead band limited annotation writes to 9 over the 40 cycles.
+
+\textbf{(b) The pod goes idle.} From $t=100$\,s no requests arrive. Every interval has fewer than
+256 lookups, so by design the scorer learns nothing and the recent hit rate stays at 0.90; the cost
+changes only because KV usage drops (from 750 to 630) and then stays there indefinitely. This is a
+deliberate trade-off, but it matters here, because scale-in happens precisely when traffic falls: at
+that moment some replicas may be idle and their scores frozen at their last busy value. Whether that
+is wrong depends on what the idle replica still holds. Its cached prefixes may be exactly the ones
+that return when traffic picks up, or they may be stale. The scorer cannot tell the difference. A
+decay toward a usage-only score after several idle intervals, or a signal based on cached tokens
+served per second (which falls to zero when a pod is idle), are the two options I will compare in
+CS~298.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/d3_ewma.pdf}
+\caption{Lifetime vs.\ recent hit rate computed by the repository's \code{PodHistory} class
+(\code{scripts/d3\_ewma.py}). (a) Requests keep arriving after $t=100$\,s but no longer hit.
+(b) No requests arrive after $t=100$\,s: both estimates stay at 0.90.}
+\label{fig:ewma}
+\end{figure}
+
+\section{Discussion}
+Deliverable~1 shows that the information needed for a cache-aware ranking is exposed by vLLM, and
+that a few dozen lines turn it into a signal Kubernetes understands. It does \emph{not} show that
+this signal identifies the replica whose loss would hurt least. Three properties limit it: the hit
+rate ignores traffic volume, the estimate freezes on idle pods, and, with $\alpha = 0.3$ and a 5\,s
+interval, a cost can be tens of seconds out of date. Chapter~\ref{ch:cost} tests the first of these
+in simulation and finds that it is decisive.

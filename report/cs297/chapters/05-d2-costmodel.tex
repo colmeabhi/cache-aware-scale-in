@@ -1,0 +1,288 @@
+\chapter{Deliverable 2: Cost Model and Selector Simulation}
+\label{ch:cost}
+
+\section{Objective}
+Before spending money on GPUs, I wanted to know how large an effect cache-aware scale-in
+\emph{can} have, under which conditions, and whether the scoring rule of Chapter~\ref{ch:scoring} is
+able to realise it. This chapter answers four questions:
+\begin{enumerate}[leftmargin=*]
+\item What does one lost prefix cost?
+\item When do the surviving replicas run out of room to re-cache what was lost?
+\item How much traffic could a scale-in spare \emph{at best}, if the selector knew exactly how much
+  cached traffic each replica serves?
+\item Does the prototype's score, or a simple alternative, pick the replica whose removal really
+  costs least?
+\end{enumerate}
+Questions 1--3 are answered analytically by \code{report/cs297/scripts/cost\_model.py}; question 4 by a
+trace-driven simulation, \code{report/cs297/scripts/selector\_sim.py}, that reuses the repository's
+router and scoring code.
+
+\section{Assumptions}
+\begin{itemize}[leftmargin=*]
+\item Model: Llama~3~8B, $P = 8\times10^9$ parameters, FP16, 128\,KiB of KV cache per token
+  (Equation~\ref{eq:kvsize}).
+\item Prefill cost: $2P$ FLOPs per prompt token \cite{kaplan2020scaling}, at an assumed model FLOPs
+  utilisation (MFU) of 50\% of the GPU's dense FP16 peak. All times below scale inversely with this
+  assumption, so they are estimates to within roughly a factor of two.
+\item Memory: vLLM uses 90\% of GPU memory; the weights take 16\,GB; the rest holds the KV cache.
+\item Routing: prefix-affinity; each of $G$ prefix groups is hashed to one of $N$ replicas
+  \cite{karger1997consistent}, and group popularity follows a Zipf law with exponent $s$
+  \cite{breslau1999zipf}.
+\item Default scale-in: Kubernetes' choice among equal-age pods is \emph{modelled} as uniform over
+  the $N$ replicas. This is an assumption of the model, not a measured property of Kubernetes
+  (Section~\ref{sec:k8s-discussion}).
+\end{itemize}
+
+\section{Cost of One Lost Prefix}
+The extra work for one request whose prefix of $L$ tokens is no longer cached is the prefill of
+those tokens:
+\begin{equation}
+T_{\text{miss}}(L) = \frac{2\,P\,L}{\text{MFU}\times F_{\text{peak}}} .
+\end{equation}
+Figure~\ref{fig:prefill} and Table~\ref{tab:prefill} show this cost on four GPUs. For the
+repository's default prefix of 1,600 tokens it is about 164\,ms on an A100 and 423\,ms on an L4 at
+50\% MFU; for an 8,000-token RAG context on an L4 it exceeds two seconds. The penalty is real but,
+on its own, modest: if the survivors have room, it is paid once per lost prefix, after which the
+prefix is cached again.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/d2_prefill_cost.pdf}
+\caption{Extra prefill time per cache miss as a function of prefix length (50\% MFU assumed).}
+\label{fig:prefill}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{Prefill cost of a lost prefix (50\% MFU) and per-replica KV budget, Llama 3 8B in FP16.}
+\label{tab:prefill}
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+GPU & Peak TFLOPS & Memory (GB) & 1,600 tok (ms) & 4,096 tok (ms) & 8,192 tok (ms) & KV budget (tokens) \\
+\midrule
+\TabPrefillRows
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{When the Survivors Run Out of Room}
+\label{sec:room}
+The one-miss argument holds only while the surviving replicas can hold the prefixes they inherit.
+The KV budget per replica is
+\begin{equation}
+B = \frac{0.9\,M_{\text{GPU}} - 16\,\text{GB}}{128\,\text{KiB}},
+\end{equation}
+about 427,000 tokens on an 80\,GB GPU and about 42,700 tokens on a 24\,GB L4, so three L4 replicas
+hold about 128,000 tokens and two hold about 85,000. The working set of a workload is roughly
+$G\times L$ tokens. Figure~\ref{fig:budget} places four workloads against these budgets. Only one of
+them sits in the interesting band \emph{between} the two- and three-replica capacities:
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{16 prefixes of 1,600 tokens} (25,600 tokens), the configuration of the first cloud
+  run of the benchmark, uses 6\% of one A100's budget. Nothing is ever evicted; after a scale-in each
+  lost prefix costs one miss and the episode is over. This predicts almost no difference between
+  policies, which is what that run observed.
+\item \textbf{24 prefixes of 4,500 tokens} (108,000 tokens) fit across three L4 replicas but not
+  across two. Before scale-in each replica holds its share; after scale-in the survivors must keep
+  evicting. This is the workload in which scale-in itself creates memory pressure.
+\item \textbf{64 RAG documents of 4,000 tokens} (256,000 tokens) and \textbf{256 agent prompts of
+  2,000 tokens} (512,000 tokens) already exceed the budget of \emph{three} L4s. They are under memory
+  pressure before scale-in as well as after, so both policies suffer sustained misses and
+  there is little for a choice of victim to change.
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/d2_kv_budget.pdf}
+\caption{Prompt working sets compared with the KV budget of one replica on each GPU.}
+\label{fig:budget}
+\end{figure}
+
+When the survivors have room, the one-time re-prefill bill is small: about 0.9 GPU-seconds for the
+16-prefix workload on A100s and about 9.5 GPU-seconds for the 24-prefix workload on L4s, before any
+eviction effects.
+
+\section{An Upper Bound: the Ideal Selector}
+\label{sec:ideal}
+To bound how much \emph{any} cache-aware rule could help, let $m_j$ be the share of requests whose
+prefixes are cached on replica $j$. Removing replica $j$ disturbs a share $m_j$ of the traffic. Under
+the uniform model of the default, the expected disturbed share is $\mathbb{E}[m_j] = 1/N$. An
+\emph{ideal selector}, one that knows every $m_j$ exactly, removes the replica with the smallest
+share and disturbs $\mathbb{E}[\min_j m_j]$. This is not what the prototype computes: the prototype
+ranks by hit rate and KV usage, and two replicas with the same hit rate can serve very different
+amounts of traffic. Section~\ref{sec:selectors} measures how close the prototype comes. I estimated
+both quantities by Monte Carlo simulation over 20,000 random hash assignments of Zipf-weighted
+groups.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/d2_lost_share.pdf}
+\caption{Expected share of request traffic whose cached prefix is lost at scale-in, for the uniform
+default and the ideal selector. Left: three replicas, varying skew. Right: 16 groups, $s=1$, varying
+fleet size.}
+\label{fig:lost}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{Share of traffic that loses its cache at a $3\rightarrow2$ scale-in (\%): uniform default
+vs.\ the ideal selector, which knows each replica's share of cached traffic. ``Worst'' is the
+replica with the most cached traffic.}
+\label{tab:lost}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{$G = 16$ groups} & \multicolumn{2}{c}{$G = 64$ groups} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-6}
+Zipf $s$ & default & ideal & worst & default & ideal \\
+\midrule
+\TabLostRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+With $N=3$, 16 groups and $s=1$, the uniform default disturbs 33.3\% of traffic on average and
+53.9\% when it removes the hottest replica; the ideal selector disturbs 15.9\%. The bound tightens
+with skew (6.0\% at $s=2$) and loosens with more groups, which even out the replicas (20.8\% at
+$G=64$, $s=1$). As the fleet grows, the default's loss falls as $1/N$ while the ideal selector's
+falls much faster, because a large fleet almost always contains a replica with little cached
+traffic. These numbers bound the benefit; they say nothing yet about whether a measurable score can
+find that replica.
+
+\section{Can a Score Find the Right Replica?}
+\label{sec:selectors}
+\subsection{Method}
+The selector simulation replays one synthetic request trace per seed (Poisson arrivals at 4
+requests per second, Zipf group popularity) through the repository's consistent-hash router. Each
+replica is an LRU cache of whole prefix groups whose capacity is its KV budget divided by $L$. Three
+replicas serve 600\,s of warm-up while the repository's \code{PodHistory} and \code{cache\_value}
+score them every 5\,s from cumulative counters, exactly as the controller does. KV usage is fed as
+zero, because vLLM counts idle cached blocks as free (Section~\ref{sec:lessons}). At scale-in the
+\emph{same} remaining trace is replayed three times, once with each replica removed, and once more
+on all three replicas with no scale-in. \textbf{Extra prefill} in a 30\,s window is the number of
+prefix tokens recomputed after the removal \emph{minus} the number that would have been recomputed
+in the same window had all three replicas stayed up, so it counts only the misses that the
+scale-in causes; it is tracked for 600\,s. This counterfactual design gives, for every seed, the
+replica whose removal actually costs least (the \emph{oracle}) and lets each selector be judged
+against it:
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{default}: the mean over the three possible victims (the uniform model);
+\item \textbf{prototype}: the lowest deletion cost from the repository's score;
+\item \textbf{cached tokens/s}: the lowest EWMA of $\Delta H/\Delta t$, the rate of prefix tokens a
+  replica serves from cache, proposed in Chapter~\ref{ch:conclusion} as a better signal;
+\item \textbf{partition-aware}: the victim whose removal leaves the least popularity mass that
+  cannot fit on the survivors' hash partitions (computed from the ring and the popularities, which a
+  real controller would have to estimate);
+\item \textbf{oracle}: the best victim in hindsight.
+\end{itemize}
+
+\textbf{Definition of persistence.} I call a benefit \emph{persistent} if the gap between the
+default and a selector, averaged over the last five windows (7.5--10 minutes after scale-in), is at
+least 5\% of the default policy's extra prefill in those windows; otherwise it is \emph{transient}.
+I report this \emph{steady gap} separately for the oracle, which shows what is achievable, and for
+cached tokens/s, which shows what a deployable score achieves.
+
+\textbf{Workloads.} Besides the three workloads of Section~\ref{sec:room}, the simulation
+includes a below-capacity control at the same prefix length as the memory-pressure workloads:
+8 groups of 4,500 tokens (36,000 tokens) fit on two L4 replicas, so only the prefix count differs
+from the 24-group workload.
+
+\subsection{Results}
+Table~\ref{tab:selectors} and Figure~\ref{fig:selectors} summarise 100 seeds per workload. Extra
+prefill is converted to GPU-seconds at 50\% MFU.
+
+\begin{table}[ht]
+\centering
+\caption{Extra prefill in the 600\,s after a $3\rightarrow2$ scale-in (GPU-seconds, mean of 100
+seeds; misses that would have occurred without scale-in are subtracted), how often each score
+picks the oracle's victim (chance is 33\%), and the steady gap between the default and the oracle
+or cached tokens/s, as a share of the default's extra prefill in the last five windows (--: the
+default has no extra prefill left by then).}
+\label{tab:selectors}
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+& Cap. & \multicolumn{5}{c}{Extra prefill (GPU-s)} & \multicolumn{2}{c}{Picks oracle} & \multicolumn{2}{c}{Steady gap} \\
+\cmidrule(lr){3-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+Workload & (groups) & default & prototype & tokens/s & partition & oracle & prototype & tokens/s & oracle & tokens/s \\
+\midrule
+\TabSelectorRows
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/d2_selector_timeseries.pdf}
+\caption{Extra prefill per 30\,s window after scale-in (misses without scale-in subtracted), mean
+of 100 seeds: the 8-group control, 24 groups (fits three replicas, not two) and 64 groups (fits
+neither), all on L4s.}
+\label{fig:selectors}
+\end{figure}
+
+Four findings stand out.
+
+\textbf{1. The prototype's score does no better than the default.} Where the stakes are large its
+extra prefill is within 1\% of the uniform default (257.3 vs.\ 257.5 GPU-s for 24 groups at $s=1$),
+it is slightly worse in two workloads (e.g.\ 0.94 vs.\ 0.88 GPU-s for 16 groups), and it picks the
+oracle's victim 32--44\% of the time, close to the 33\% of a random pick. When every replica can
+cache everything, all three replicas converge to a hit rate near 100\%, their costs tie (median
+spread 0), and the choice is effectively arbitrary. This is the same saturation the first cloud run
+showed, now reproduced with the repository's own scoring code.
+
+\textbf{2. Cached tokens per second captures most of the transient benefit.} When the working set
+fits on two replicas, it cuts the scale-in's re-prefill bill from 0.88 to 0.65 GPU-s against an
+oracle of 0.54 (16 groups of 1,600 tokens), and from 3.17 to 2.02 against an oracle of 1.65 in the
+8-group control, picking the oracle's victim 69\% and 75\% of the time. All of this benefit is
+transient: it falls in the first 30\,s window, and afterwards no extra prefill remains for any
+policy.
+
+\textbf{3. Under memory pressure the achievable benefit is persistent, but no deployable score
+captures it.} In the 24-group workload the steady gap between the default and the oracle is 15\%
+at $s=1$ and 22\% at $s=1.5$, so by the definition above it is persistent. Cached tokens/s
+achieves a steady gap of only 2\% and 4\%, and the prototype none. The partition-aware selector recovers
+most of it (222.9 GPU-s vs.\ an oracle of 217.8 and a default of 257.5 at $s=1$), but it was given
+the true group popularities, which a real controller would have to estimate, so it is not
+deployable as simulated. The lasting difference comes from \emph{which two replicas survive}: the
+survivors' hash partitions determine how much popular traffic overflows their caches from then on.
+That is a property of the post-scale-in routing, not of what the removed replica held. For the GPU
+experiments this has a direct consequence: a flat result for a deployable score under memory
+pressure could mean either that there is no effect or that the score cannot find it. H2 is
+therefore designed to measure both gaps on the same trace (Section~\ref{sec:hypotheses}).
+
+\textbf{4. When memory is short before scale-in, the achievable benefit shrinks.} With 64 documents
+of 4,000 tokens on L4s, the steady default--oracle gap is 6\%, just above the persistence threshold
+and much smaller than for 24 groups; cached tokens/s reaches 1\%. This workload already evicts
+before scale-in: counting all misses instead of only those the scale-in causes would roughly triple
+its numbers, which is why extra prefill is defined against the no-scale-in replay.
+
+\section{Hypotheses for CS 298}
+\label{sec:hypotheses}
+The analysis turns the research question into predictions that the GPU experiments can test, each
+designed so that one variable changes at a time:
+
+\begin{description}[leftmargin=*, font=\normalfont\bfseries]
+\item[H0 (score fidelity).] On a real request trace, the replica chosen by the hit-rate score agrees
+  with the least-damage replica no more often than chance when all replicas are warm, while
+  cached-tokens/s agrees substantially more often.
+\item[H1 (prefix length, no memory pressure).] With the working set held well below the
+  two-replica budget, the first-window TTFT gap grows roughly linearly with prefix length.
+\item[H2 (memory pressure, fixed prefix length).] At a fixed prefix length of 4,500 tokens, the
+  default--oracle gap is transient when the working set fits on two replicas (8 groups), persistent
+  when it fits on three but not two (24 groups), and smaller when it fits on neither (40 groups).
+  As a deployable score reached a steady gap of only 2--4\% in simulation, against 15--22\% for
+  the oracle, H2 is
+  tested with the three-removal replay of H0, which yields the default--oracle gap and the
+  default--score gap from the same trace, reported separately.
+\item[H3 (skew, fixed routing).] Under prefix-aware routing, the gap grows with the Zipf exponent.
+  Under round-robin routing, every replica caches the same popular prefixes and the gap nearly
+  disappears.
+\item[H4 (load).] At higher load at the moment of scale-in, misses queue behind live traffic, so the
+  gap appears mostly in the upper percentiles of TTFT.
+\end{description}
+
+\textbf{Limitations of the model.} The model and the simulation ignore queueing, assume a fixed
+MFU, treat prefix groups as indivisible LRU-cached units, feed KV usage as zero and model the
+default as a uniform pick: they choose experiments rather than replace measurements.

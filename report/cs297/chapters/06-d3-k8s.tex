@@ -1,0 +1,109 @@
+\chapter{Deliverable 3: Scale-In Mechanism on Kubernetes}
+\label{ch:k8s}
+
+\section{Objective}
+Deliverable~1 showed that the controller computes the right ranking. Deliverable~3 checks the
+other half of the mechanism: \emph{when a real Kubernetes control plane scales a Deployment in,
+does it actually remove the pod the controller ranked lowest, and how often does the default
+behaviour remove the cold pod without the controller?} The pods are simulated, so the experiment
+tests the Kubernetes mechanism and the controller's interaction with the API server, not GPU
+behaviour.
+
+\section{Setup}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Cluster.} A single-node k3s cluster, Kubernetes v1.33.5 (k3s1), using the Docker
+  container runtime. The ReplicaSet controller, API server and scheduler are the standard upstream
+  components, so the pod-selection logic under test is the same as on any Kubernetes cluster.
+  The repository's default is a kind cluster; kind could not start its nested control plane in the
+  cloud container I used, so I ran the identical manifests and scripts on k3s, which the
+  repository also supports.
+\item \textbf{Pods.} A Deployment of three simulated vLLM pods (\code{python:3.12-slim} running
+  \code{cacheaware/fake\_vllm.py} from a ConfigMap), each with a readiness probe. Each pod's hit
+  rate and KV usage can be set at run time through an HTTP endpoint.
+\item \textbf{Controller.} The controller of Deliverable~1 with default settings (5\,s interval,
+  $\alpha=0.3$, weights 0.7/0.3, dead band 25), scraping through the API-server proxy and patching
+  annotations with the Kubernetes Python client.
+\item \textbf{Harness.} \code{scripts/scale\_in\_trials.sh}, run by
+  \code{stage2\_mock\_cluster/eval.sh} with five trials per arm.
+\end{itemize}
+
+\section{Procedure}
+Each trial follows the same steps in both arms:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Fresh pods.} Restart the Deployment so all three pods have the same age. This
+  matters for fairness: otherwise Kubernetes' age rule would always remove the newest pod, and the
+  baseline's result would depend on pod history rather than on chance.
+\item \textbf{Make the caches unequal.} Set one pod \emph{hot} (hit rate 0.70, usage 0.60), one
+  \emph{warm} (0.55, 0.40) and one \emph{cold} (0.05, 0.10). The cold role rotates across trials so
+  that a pass cannot come from pod ordering.
+\item \textbf{Arm-specific step.} \emph{Cache-aware}: the controller runs and is given 30\,s to
+  re-score. \emph{Baseline}: the controller is stopped and all cost annotations are removed, since
+  stale annotations would still be honoured.
+\item \textbf{Scale in} from three replicas to two and record which pod Kubernetes removed and
+  its cost rank.
+\end{enumerate}
+
+\section{Results}
+Table~\ref{tab:stage2} summarises the ten trials; the raw rows are in
+\code{report/cs297/data/scale\_in\_trials.csv} and the full log in \code{stage2\_eval.log}.
+
+\begin{table}[!htb]
+\centering
+\caption{Scale-in trials on k3s with simulated vLLM pods (5 trials per arm).}
+\label{tab:stage2}
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lccccc@{}}
+\toprule
+Arm & Trials & Cold removed & Warm removed & Hot removed & Costs at scale-in \\
+\midrule
+Cache-aware & 5 & \textbf{5} & 0 & 0 & 102 / 480 / 636 (every trial) \\
+Baseline (default) & 5 & 1 & 2 & 2 & none (all 0) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Cache-aware scale-in removed the cold pod in all five trials}, each time the pod with cost
+rank~1. The baseline removed the cold pod once, the warm pod twice and the hot pod twice. The
+stronger evidence is the per-trial record (Figure~\ref{fig:stage2} shows one trial; the CSV holds
+all ten): in every cache-aware trial the pod Kubernetes removed is the one the controller had ranked
+lowest, with the costs recorded at the moment of scale-in.
+
+The costs at scale-in (636, 480, 102) had not yet converged to the values implied by
+Equation~\ref{eq:value} (670, 505, 65), because the EWMA starts from each fresh pod's lifetime rate;
+the ranking, which is all Kubernetes uses, was nonetheless correct in every trial.
+
+Figure~\ref{fig:stage2} shows one cache-aware trial as recorded by the harness.
+
+\begin{figure}[!htb]
+\centering
+\begin{lstlisting}
+  POD                        READY  COST   HIT    USAGE
+  vllm-745d755b49-4dlpl      True   102    0.103  0.100
+  vllm-745d755b49-hjh64      True   636    0.652  0.600
+  vllm-745d755b49-hjqxr      True   480    0.515  0.400
+
+lowest cost -> Kubernetes should remove: vllm-745d755b49-4dlpl
+scaled vllm to 2 replica(s)
+Kubernetes removed: vllm-745d755b49-4dlpl (cost rank 1 of 3, 1 = lowest)
+[PASS] removed the COLD pod
+\end{lstlisting}
+\caption{Cache-aware trial 1, as logged by \code{scripts/scale\_in\_trials.sh}.}
+\label{fig:stage2}
+\end{figure}
+
+\section{Discussion}
+\label{sec:k8s-discussion}
+The experiment confirms what the rest of the project relies on: Kubernetes honours
+\code{pod-deletion-cost} written by an outside controller with ordinary RBAC permissions (list and
+patch pods). It says less about the default. Five baseline trials cannot distinguish a uniformly
+random choice from other rules that would produce the same counts. The restarted pods became ready
+at slightly different times, so the age rule may have ordered them, and the rotation of the cold role
+then decides which role was removed. The uniform default used in Chapter~\ref{ch:cost} is therefore a
+modelling assumption, not a finding of this experiment. CS~298 records each pod's ready time in
+every trial so that the default's actual rule can be identified.
+
+\enlargethispage{\baselineskip}
+Three limitations remain. The pods are simulated, so the experiment says nothing about TTFT.
+The single node did not exercise node spreading, which ranks \emph{after} deletion cost. And
+\code{pod-deletion-cost} is best effort: I observed no violation, but cannot rule one out under a
+race with other controllers.

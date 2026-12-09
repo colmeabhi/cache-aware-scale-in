@@ -1,0 +1,27 @@
+Large language model (LLM) services run as several identical replicas of an inference engine such
+as vLLM, managed by Kubernetes. Each replica keeps a prefix cache of the key--value (KV) tensors
+computed for earlier prompts, so a request that shares a prefix with an earlier one skips most of its
+prefill work and its first token arrives sooner. When the Deployment is scaled in, Kubernetes
+deletes a replica without knowing what its cache holds. This report covers the first semester
+(CS~297) of a project that asks \emph{when cache-aware scale-in matters}. I surveyed 63 papers on
+LLM serving engines, KV-cache reuse, compression, disaggregation, cache-aware routing, autoscaling and
+caching theory, and found no published evaluation of cache-aware victim selection for an unmodified
+Kubernetes Deployment; the llm-d community proposed the mechanism and closed the proposal unbuilt.
+I built a controller that scores each replica from vLLM's prefix-cache counters and writes the
+score as Kubernetes' \texttt{pod-deletion-cost}; its 39 unit tests pass. A cost model estimates that
+a lost 1,600-token prefix costs about 164\,ms of prefill on an A100 and 423\,ms on an L4, assuming 50\%
+compute utilisation. In a model with three replicas, 16 prefix groups and Zipf exponent 1, an ideal
+selector that knew each replica's share of cached traffic reduced the expected share disrupted at
+scale-in from 33.3\% to 15.9\%. A trace-driven simulation using the repository's own scoring code
+shows that the prototype's hit-rate score does not approach this bound and performs no better than
+an arbitrary choice. A score based on cached tokens served per second captures most of the
+transient benefit, but under memory pressure it lowers steady-state extra prefill by only 2--4\%,
+against 15--22\% for the best removal in hindsight, a gap that depends on which replicas survive. In a separate single-node k3s experiment with simulated cache metrics,
+Kubernetes removed the controller's lowest-ranked pod in all five trials, compared with one
+cold-pod removal in five baseline trials. These results define the hypotheses and experiment matrix
+for the GPU experiments in CS~298, starting with a direct test of whether the score picks the
+replica whose removal costs least.
+
+\vspace{1em}
+\noindent\textbf{Index terms:} LLM inference, KV cache, prefix caching, vLLM, Kubernetes,
+autoscaling, scale-in, pod-deletion-cost.

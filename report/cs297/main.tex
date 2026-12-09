@@ -1,0 +1,142 @@
+% CS 297 report: Cache-Aware Scale-In for LLM Serving on Kubernetes
+% Build: make   (latexmk -pdf main.tex)
+\documentclass[12pt,letterpaper,oneside]{report}
+
+% ---- edit these ----------------------------------------------------------
+\newcommand{\Title}{Cache-Aware Scale-In for LLM Serving on Kubernetes}
+\newcommand{\Author}{Abhishek Ahirrao}
+\newcommand{\Term}{Fall 2026}
+\newcommand{\Advisor}{Dr. Robert Chun}
+\newcommand{\MemberTwo}{\TODO{Committee member 2}}
+\newcommand{\MemberThree}{\TODO{Committee member 3}}
+% --------------------------------------------------------------------------
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow,longtable}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes,fit,calc,decorations.pathreplacing}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{enumitem}
+\usepackage{pifont}
+\usepackage[htt]{hyphenat}
+\setlength{\emergencystretch}{3em}
+
+\newcommand{\TODO}[1]{\textcolor{red}{[#1]}}
+\newcommand{\yes}{\ding{51}}
+\newcommand{\no}{--}
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+% SJSU style: "CHAPTER n" over the chapter title
+\titleformat{\chapter}[display]{\normalfont\large\bfseries\centering}{CHAPTER \thechapter}{0.5em}{\Large}
+\titlespacing*{\chapter}{0pt}{0pt}{1.5em}
+\renewcommand{\cftchapfont}{\normalfont}
+\renewcommand{\cftchappagefont}{\normalfont}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\bibname}{LIST OF REFERENCES}
+\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\renewcommand{\listfigurename}{LIST OF FIGURES}
+\renewcommand{\listtablename}{LIST OF TABLES}
+
+\lstset{basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true,
+        frame=single, framerule=0.3pt, rulecolor=\color{gray!60}, breaklines=true,
+        commentstyle=\color{gray}, keywordstyle=\color{blue!60!black}, showstringspaces=false,
+        aboveskip=0.6em, belowskip=0.6em}
+\captionsetup{font=small, labelfont=bf}
+
+\input{data/cost_model_tables.tex}
+\input{data/selector_sim_rows.tex}
+
+\begin{document}
+\pagenumbering{roman}
+
+% ---- title page ------------------------------------------------------------
+\begin{titlepage}
+\centering
+\vspace*{1in}
+{\large\bfseries \MakeUppercase{\Title}\par}
+\vspace{1in}
+A Project Report\\[0.5em]
+Presented to\\[0.5em]
+The Faculty of the Department of Computer Science\\[0.5em]
+San Jos\'e State University\\
+\vspace{1in}
+In Partial Fulfillment\\[0.5em]
+of the Requirements for the Course\\[0.5em]
+CS 297\\
+\vspace{1in}
+By\\[0.5em]
+\Author\\[0.5em]
+\Term
+\end{titlepage}
+
+% ---- approval page ---------------------------------------------------------
+\begin{center}
+\vspace*{0.5in}
+The Designated Project Committee Approves the CS 297 Report Titled\\[1em]
+{\bfseries \MakeUppercase{\Title}}\\[1em]
+by\\[0.5em]
+\Author\\[2em]
+APPROVED FOR THE DEPARTMENT OF COMPUTER SCIENCE\\[0.5em]
+SAN JOS\'E STATE UNIVERSITY\\[0.5em]
+December 2026\\[3em]
+\begin{tabular}{@{}l@{\hspace{2em}}l@{}}
+\Advisor & Department of Computer Science \\[2em]
+\MemberTwo & \\[2em]
+\MemberThree & \\
+\end{tabular}
+\end{center}
+\clearpage
+
+\setstretch{1.5}
+
+% ---- abstract --------------------------------------------------------------
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+\begin{center}{\bfseries \Title}\\ by \Author\end{center}
+{\setstretch{1.2}\input{chapters/00-abstract}}
+
+\chapter*{ACKNOWLEDGMENTS}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGMENTS}
+I would like to thank my project advisor, \Advisor, for guidance on research method,
+experiment design and measurement throughout this semester.
+
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+\include{chapters/01-intro}
+\include{chapters/02-background}
+\include{chapters/03-litreview}
+\include{chapters/04-d1-scoring}
+\include{chapters/05-d2-costmodel}
+\include{chapters/06-d3-k8s}
+\include{chapters/07-conclusion}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{LIST OF REFERENCES}
+{\setstretch{1.0}
+\bibliographystyle{IEEEtran}
+\bibliography{references}}
+
+\appendix
+\include{chapters/08-appendix}
+
+\end{document}

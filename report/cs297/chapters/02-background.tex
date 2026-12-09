@@ -1,0 +1,153 @@
+\chapter{Background}
+\label{ch:background}
+
+This chapter introduces the concepts the rest of the report depends on. It follows the order
+of my study plan: how a transformer generates text, where the KV cache comes from and how big it
+is, how vLLM manages and reuses it, how requests are routed to replicas, and how Kubernetes removes
+a replica.
+
+\section{Transformer Inference}
+\subsection{Autoregressive decoding}
+Modern LLMs are decoder-only transformers \cite{vaswani2017attention}. Text is split into tokens;
+each layer computes, for every token, a query vector $q$, a key vector $k$ and a value vector $v$,
+and the attention output of a token is a weighted sum of the values of all earlier tokens, with
+weights $\mathrm{softmax}(q\,K^\top/\sqrt{d})$. The model generates one token at a time: the new
+token is appended to the input and the model runs again.
+
+Recomputing $K$ and $V$ for the whole sequence at every step would waste work, because the keys
+and values of earlier tokens never change. Inference engines therefore store them: this store is
+the \emph{KV cache}. Generation then has two phases with very different costs
+\cite{patel2024splitwise,zhong2024distserve,agrawal2024sarathiserve}:
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Prefill} processes all prompt tokens in parallel and fills the KV cache. It is
+  compute-bound: about $2P$ floating-point operations per token for a model with $P$ parameters
+  \cite{kaplan2020scaling}. Prefill time determines the \emph{time to first token} (TTFT).
+\item \textbf{Decode} produces one token per step, reading the whole KV cache and all weights
+  each time. It is memory-bandwidth-bound and determines the \emph{time per output token} (TPOT).
+\end{itemize}
+
+\subsection{Size of the KV cache}
+For each token, each layer stores one key and one value vector per KV head:
+\begin{equation}
+\text{KV bytes per token} = 2 \times n_{\text{layers}} \times n_{\text{kv heads}} \times d_{\text{head}} \times b,
+\label{eq:kvsize}
+\end{equation}
+where $b$ is the number of bytes per element. Llama~3~8B \cite{grattafiori2024llama3} has 32 layers,
+8 KV heads (grouped-query attention \cite{ainslie2023gqa}) and a head dimension of 128, so in FP16
+it needs $2\times32\times8\times128\times2 = 131{,}072$ bytes (128\,KiB) per token. A 4,000-token
+document therefore occupies 512\,MiB of GPU memory. Multi-query attention \cite{shazeer2019mqa},
+grouped-query attention \cite{ainslie2023gqa} and multi-head latent attention
+\cite{deepseek2024v2} reduce this number by sharing or compressing keys and values; quantization
+\cite{liu2024kivi} reduces $b$.
+
+\subsection{Batching}
+A single request uses a GPU poorly. Orca \cite{yu2022orca} introduced \emph{iteration-level}
+(continuous) batching: the scheduler adds and removes requests from the running batch at every
+decode step instead of waiting for a whole batch to finish. Sarathi and Sarathi-Serve
+\cite{agrawal2023sarathi,agrawal2024sarathiserve} split long prefills into chunks so that they do not
+stall the decodes of other requests. A consequence that matters here is that a burst of cache misses
+after a scale-in adds prefill work to a batch that other users share, so the latency penalty is not
+limited to the requests that missed.
+
+\section{Memory Management and Prefix Caching in vLLM}
+\subsection{PagedAttention}
+Early engines reserved a contiguous KV region for the maximum length of each request and wasted
+most of it. vLLM's PagedAttention \cite{kwon2023pagedattention} borrows the idea of virtual memory
+pages from operating systems: the KV cache is split into fixed-size \emph{blocks} (16 tokens by
+default), and a per-request block table maps logical blocks to physical ones. Blocks are allocated
+on demand, which raises the number of requests that fit in memory. vAttention
+\cite{prabhu2025vattention} reaches a similar result with the GPU's own virtual memory.
+
+\subsection{Automatic prefix caching}
+Because blocks are fixed-size, they can be shared. vLLM's automatic prefix caching \cite{vllm_apc}
+identifies each full block by a hash of its tokens and of all tokens before it. When a new request
+arrives, the engine walks its prompt block by block; every block whose hash is already present is
+reused, and only the remaining tokens are prefilled. SGLang's RadixAttention \cite{zheng2024sglang}
+stores the same information in a radix tree. Figure~\ref{fig:apc} shows two requests that share a
+system prompt.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[blk/.style={draw, minimum width=1.2cm, minimum height=0.6cm},
+                    every node/.style={font=\small}]
+\node[anchor=east] at (-0.8,0) {request 1};
+\foreach \i/\c in {0/green!25,1/green!25,2/green!25,3/yellow!30} \node[blk, fill=\c] at (\i*1.3,0) {};
+\node[anchor=east] at (-0.8,-1.0) {request 2};
+\foreach \i/\c in {0/green!25,1/green!25,2/green!25,3/orange!30,4/orange!30} \node[blk, fill=\c] at (\i*1.3,-1.0) {};
+\draw[decorate,decoration={brace,amplitude=5pt,mirror}] (-0.6,-1.45) -- (3.2,-1.45)
+  node[midway,below=6pt,font=\scriptsize,align=center]{shared system prompt:\\hash hit, no prefill};
+\draw[decorate,decoration={brace,amplitude=5pt,mirror}] (3.3,-1.45) -- (5.8,-1.45)
+  node[midway,below=6pt,font=\scriptsize,align=center]{new tokens:\\prefilled};
+\end{tikzpicture}
+\caption{Automatic prefix caching. Blocks are identified by a hash of their tokens and all
+preceding tokens, so request~2 reuses the three blocks request~1 computed.}
+\label{fig:apc}
+\end{figure}
+
+A detail of the block life cycle became important in this project. When a request finishes, its
+blocks are released and counted as \emph{free}, but their contents stay in place and remain
+reusable until the space is needed, at which point the least recently used free blocks are evicted
+first. vLLM's \code{kv\_cache\_usage\_perc} gauge counts only blocks held by running requests, so a
+replica with a large, valuable cache and no request in flight can report a usage close to zero.
+Section~\ref{sec:lessons} returns to this.
+
+\subsection{Cache metrics}
+vLLM exposes its state in the Prometheus text format \cite{prometheus_types}. A \emph{gauge} is a
+value that rises and falls (KV usage, requests running); a \emph{counter} only increases from the
+moment the process starts (prefix-cache queries and hits, counted in tokens). A counter's absolute
+value describes the whole lifetime of the pod, so the rate over a recent window must be computed
+from the difference between two readings, and a drop in the counter means the process restarted.
+The metric names have changed across vLLM versions (Section~\ref{sec:metric-names}).
+
+\section{Routing Requests to Replicas}
+A prefix cache helps only if a request reaches a replica that holds its prefix. With round-robin
+or least-loaded routing, each popular prefix ends up cached on every replica and every replica's
+cache is worth about the same. A \emph{prefix-aware} router sends requests that share a prefix to the
+same replica, so each replica holds different prefixes. The classic tool is consistent hashing
+\cite{karger1997consistent}: replicas are placed on a hash ring, and a request goes to the first
+replica after the hash of its prefix. When a replica disappears, only the keys it owned move. Pure
+affinity can overload a replica that owns a very popular prefix, so practical routers combine
+affinity with load, often in the spirit of the power of two choices \cite{mitzenmacher2001power}.
+Preble \cite{srivatsa2025preble}, SGLang's router and the Kubernetes Gateway API Inference Extension
+used by llm-d \cite{gie,llmd_docs} all score replicas by expected cache hit and load.
+
+Prefix-aware routing is what makes scale-in decisions matter: it is the reason replicas' caches
+differ. The repository used in this project includes a small consistent-hashing router so that
+experiments do not depend on llm-d being installed.
+
+\section{Kubernetes Scale-In}
+\subsection{Deployments and ReplicaSets}
+Kubernetes descends from Google's Borg and Omega cluster managers
+\cite{verma2015borg,schwarzkopf2013omega,burns2016borg}. Users declare a desired state and
+\emph{controllers} reconcile the cluster toward it. A Deployment owns a ReplicaSet, and the
+ReplicaSet controller keeps the number of running pods equal to \code{spec.replicas}. Autoscalers
+such as the Horizontal Pod Autoscaler \cite{k8s_hpa} or Google's Autopilot
+\cite{rzadca2020autopilot} change that number; when it goes down, the ReplicaSet controller deletes
+pods.
+
+\subsection{Which pod is deleted}
+When a ReplicaSet has more pods than it needs, it sorts candidates and deletes from the front
+\cite{k8s_replicaset}:
+\begin{enumerate}[leftmargin=*]
+\item pods not yet scheduled, then pending pods, then not-ready pods;
+\item pods with a lower \code{controller.kubernetes.io/pod-deletion-cost} (default 0);
+\item pods on nodes that run more replicas of the same ReplicaSet;
+\item pods that became ready more recently (compared on a logarithmic time scale);
+\item then arbitrary tie-breaks.
+\end{enumerate}
+The \code{pod-deletion-cost} annotation is an integer that any client with permission to patch
+pods can set. Kubernetes documents it as \emph{best effort} and asks users not to update it at a
+high rate, because each update is a write to the API server. It applies only within one
+ReplicaSet, and it ranks before the node-spreading rule.
+
+\subsection{Graceful termination}
+A deleted pod receives \code{SIGTERM}, is removed from Service endpoints, and has a grace period
+(30\,s by default) to finish in-flight requests before \code{SIGKILL}. In-flight requests are
+therefore protected by a separate mechanism; what is lost at scale-in is the pod's cache.
+
+\section{Summary}
+Prefill cost grows linearly with prompt length; prefix caching removes it for shared prefixes;
+prefix-aware routing makes each replica's cache different; and Kubernetes removes replicas
+without looking at any of this, but provides a hook, \code{pod-deletion-cost}, through which an
+outside controller can rank them. The next chapter reviews the research that sits around this hook.
