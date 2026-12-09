@@ -187,8 +187,8 @@ PF_PIDS=()
 port_forward() {   # port_forward POD LOCALPORT -> starts kubectl port-forward in the background
     kubectl port-forward -n "$NAMESPACE" "pod/$1" "$2:$METRICS_PORT" >/dev/null 2>&1 &
     PF_PIDS+=($!)
-    local i
-    for i in $(seq 1 30); do
+    local _
+    for _ in $(seq 1 30); do
         curl -fs "http://127.0.0.1:$2/health" >/dev/null 2>&1 && return 0
         sleep 0.5
     done

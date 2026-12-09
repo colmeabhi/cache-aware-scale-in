@@ -68,7 +68,7 @@ stage6_final/run_day.sh            # pauses between phases; PAUSE=0 to run strai
 | llm-d manages the pods, not our Deployment | all scripts take `NAMESPACE/SELECTOR/DEPLOYMENT` | point them at llm-d's decode Deployment |
 | pods not reachable from where scripts run | scraping goes through the API-server proxy; warm-up uses port-forward | run the scripts on the k3s node |
 | baseline accidentally removes the cold pod too (1 in 3 chance per trial) | 3+ trials per mode, rotated cold pod, fresh pods each trial | add trials: `TRIALS=5` |
-| effect too small to see | skewed (Zipf) prefix popularity, measurement in 30 s windows right after scale-in | raise `WARM`, lower `GROUPS`, report the first window |
+| effect too small to see | skewed (Zipf) prefix popularity, measurement in 30 s windows right after scale-in | raise `WARM`, lower `PREFIX_GROUPS`, report the first window |
 | weights download eats the budget | hostPath HF cache; startupProbe allows 30 min | pre-pull the day before if the box is available |
 | GPU busy when N-body starts | script refuses to run if any compute process is on the GPU | `kubectl scale deploy vllm --replicas=0` |
 

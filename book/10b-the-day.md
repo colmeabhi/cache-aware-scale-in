@@ -135,7 +135,7 @@ The large standard deviation on the baseline is the one trial that happened to r
 ### 11:20 · If something had gone wrong instead
 
 - The load generator printing `status=0` errors: the router or gateway is not reachable from where the script runs; `curl $GATEWAY_URL/v1/models` tells you in one line.
-- Both arms identical in every trial: look at the warm-up hit rates on the dashboard. If all three lines are similar, the traffic is not skewed enough or the router is not sticky; lower `GROUPS` to 8 and rerun one pair of trials.
+- Both arms identical in every trial: look at the warm-up hit rates on the dashboard. If all three lines are similar, the traffic is not skewed enough or the router is not sticky; lower `PREFIX_GROUPS` to 8 and rerun one pair of trials.
 - A cache-aware trial with rank 2 or 3: the annotation was not on the pod when the scale happened. `SETTLE=60`.
 
 ### 11:30 · The N-body benchmarks (Part VII)

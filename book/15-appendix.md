@@ -53,7 +53,7 @@ cp cloud/.env.example cloud/.env && cloud/run_remote.sh   # hands-free day
 | `TRIALS` | `3` | benchmark trials per mode |
 | `TOOL` | `loadgen` | `inference-perf` to use it |
 | `RATE`, `WARM`, `MEASURE` | `4`, `120`, `120` | requests/s, warm seconds, measure seconds |
-| `GROUPS`, `ZIPF` | `16`, `1.0` | prefix groups and popularity skew (loadgen) |
+| `PREFIX_GROUPS`, `ZIPF` | `16`, `1.0` | prefix groups and popularity skew (loadgen) |
 | `FRESH_PODS` | `1` | restart pods before each trial |
 | `SETTLE` | `30` | seconds for the controller to re-score after a warm-up |
 | `HF_TOKEN` | required | Llama 3 weights |

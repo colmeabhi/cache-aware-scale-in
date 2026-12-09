@@ -81,7 +81,7 @@ Real traffic looks like this: a few system prompts dominate. With uniform popula
 
 Below it, a per-trial table (which pod was removed, its cost rank, the costs at the moment of scale-in, errors) and the recovery curve (TTFT p50 per window). A chart of the recovery curve is saved next to it.
 
-**What a confusing result looks like, and why.** In a baseline trial, Kubernetes sometimes happens to delete the cold pod. That trial is then identical to a cache-aware trial and shows no difference. With three trials per arm this happens in roughly one baseline trial; the averages still separate, and the per-trial table shows exactly which trial it was. If *every* trial looks identical, the caches were not warm enough (`WARM` too short), the traffic was not skewed enough (`GROUPS` too many or `ZIPF` too low), or the router was not keeping prefixes on their pods (check hit rates on the dashboard during the warm-up).
+**What a confusing result looks like, and why.** In a baseline trial, Kubernetes sometimes happens to delete the cold pod. That trial is then identical to a cache-aware trial and shows no difference. With three trials per arm this happens in roughly one baseline trial; the averages still separate, and the per-trial table shows exactly which trial it was. If *every* trial looks identical, the caches were not warm enough (`WARM` too short), the traffic was not skewed enough (`PREFIX_GROUPS` too many or `ZIPF` too low), or the router was not keeping prefixes on their pods (check hit rates on the dashboard during the warm-up).
 
 ### What the numbers do not say
 

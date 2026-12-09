@@ -17,7 +17,8 @@
 #   RATE          [4]        requests per second
 #   WARM          [120]      seconds before scale-in
 #   MEASURE       [120]      seconds after scale-in (inference-perf: fixed 4 x 30 s)
-#   GROUPS/ZIPF   [16/1.0]   loadgen prefix groups and popularity skew
+#   PREFIX_GROUPS/ZIPF [16/1.0] loadgen prefix groups and popularity skew
+#                 (not GROUPS: bash reserves that name and ignores assignments to it)
 #   FRESH_PODS    [1]        restart pods before the trial (same age, empty caches)
 #
 # Output: $RESULTS_DIR/bench/<MODE>/trial_<N>/{meta.json,pre_snapshot.json,post_snapshot.json,summary.json,<tool>/...}
@@ -27,7 +28,7 @@ source "$ROOT/scripts/lib.sh"
 MODE="${1:?MODE}"; TRIAL="${2:?TRIAL}"
 : "${GATEWAY_URL:?set GATEWAY_URL, e.g. http://<gateway-ip>:80}"
 TOOL="${TOOL:-loadgen}" RATE="${RATE:-4}" WARM="${WARM:-120}" MEASURE="${MEASURE:-120}"
-GROUPS="${GROUPS:-16}" ZIPF="${ZIPF:-1.0}" FRESH_PODS="${FRESH_PODS:-1}" MODEL="${MODEL:-auto}"
+PREFIX_GROUPS="${PREFIX_GROUPS:-16}" ZIPF="${ZIPF:-1.0}" FRESH_PODS="${FRESH_PODS:-1}" MODEL="${MODEL:-auto}"
 trial_dir="$RESULTS_DIR/bench/$MODE/trial_$TRIAL"; mkdir -p "$trial_dir"
 snap() { "$PYTHON" -m cacheaware.live --results "$RESULTS_DIR" snapshot --namespace "$NAMESPACE" --selector "$SELECTOR" --metrics-port "$METRICS_PORT" --out "$1" >/dev/null; }
 
@@ -48,7 +49,7 @@ live_set phase=warming; live_event "trial $TRIAL ($MODE): load starting"
 case "$TOOL" in
     loadgen)
         "$PYTHON" -m cacheaware.loadgen bench --url "$GATEWAY_URL" --model "$MODEL" --rate "$RATE" \
-            --warm-seconds "$WARM" --measure-seconds "$MEASURE" --groups "$GROUPS" --zipf "$ZIPF" \
+            --warm-seconds "$WARM" --measure-seconds "$MEASURE" --groups "$PREFIX_GROUPS" --zipf "$ZIPF" \
             --out "$trial_dir/loadgen" > "$trial_dir/loadgen.log" 2>&1 &
         load_pid=$!
         until [ -f "$trial_dir/loadgen/started.flag" ]; do sleep 0.5; kill -0 $load_pid 2>/dev/null || die "loadgen died, see $trial_dir/loadgen.log"; done

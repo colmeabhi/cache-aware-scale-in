@@ -14,6 +14,8 @@ source "$ROOT/scripts/lib.sh"
 need kubectl "install kubectl"
 "$PYTHON" -c "import kubernetes" 2>/dev/null || die "pip install -r $ROOT/requirements.txt"
 
+extra=()
+if [ "${DRY_RUN:-0}" = 1 ]; then extra+=(--dry-run); fi
 exec "$PYTHON" -m cacheaware.controller --namespace "$NAMESPACE" --selector "$SELECTOR" \
     --metrics-port "$METRICS_PORT" --interval "${INTERVAL:-5}" \
-    --metrics-listen "127.0.0.1:${METRICS_LISTEN_PORT:-9108}" $([ "${DRY_RUN:-0}" = 1 ] && echo --dry-run)
+    --metrics-listen "127.0.0.1:${METRICS_LISTEN_PORT:-9108}" ${extra[@]+"${extra[@]}"}

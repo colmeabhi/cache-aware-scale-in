@@ -83,7 +83,7 @@ Knobs worth knowing: `TRIALS` (3), `TOOL` (`loadgen` or `inference-perf`), `RATE
 | baseline removed the cold pod | expected one time in three | more trials |
 | load tool reports errors | gateway URL or model name wrong | `curl $GATEWAY_URL/v1/models`; pass `MODEL=` |
 | inference-perf rejects its config | schema differs from the template | compare with its examples, or `TOOL=loadgen` |
-| TTFT identical in both arms | caches not warm, traffic not skewed, router not sticky | raise `WARM`, lower `GROUPS`, watch hit rates during warm-up |
+| TTFT identical in both arms | caches not warm, traffic not skewed, router not sticky | raise `WARM`, lower `PREFIX_GROUPS`, watch hit rates during warm-up |
 | `nbody_a100.sh` refuses to start | vLLM still holds the GPU | scale the Deployment to 0 |
 | Prometheus has no vLLM targets | selector label differs from the pods' labels | `kubectl get pods --show-labels`; rerun `monitoring/setup.sh` |
 

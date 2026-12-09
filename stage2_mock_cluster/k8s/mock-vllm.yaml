@@ -21,7 +21,7 @@ spec:
       containers:
         - name: fake-vllm
           image: python:3.12-slim
-          command: ["python", "/app/fake_vllm.py", "--port", "8000", "--hit-rate", "0.5", "--usage", "0.3"]
+          command: ["python", "/app/fake_vllm.py", "--port", "8000", "--hit-rate", "0.5", "--usage", "0.3", "--log-interval", "10"]
           ports: [{containerPort: 8000, name: http}]
           readinessProbe:
             httpGet: {path: /health, port: 8000}

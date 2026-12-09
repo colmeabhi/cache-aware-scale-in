@@ -935,7 +935,7 @@ Real traffic looks like this: a few system prompts dominate. With uniform popula
 
 Below it, a per-trial table (which pod was removed, its cost rank, the costs at the moment of scale-in, errors) and the recovery curve (TTFT p50 per window). A chart of the recovery curve is saved next to it.
 
-**What a confusing result looks like, and why.** In a baseline trial, Kubernetes sometimes happens to delete the cold pod. That trial is then identical to a cache-aware trial and shows no difference. With three trials per arm this happens in roughly one baseline trial; the averages still separate, and the per-trial table shows exactly which trial it was. If *every* trial looks identical, the caches were not warm enough (`WARM` too short), the traffic was not skewed enough (`GROUPS` too many or `ZIPF` too low), or the router was not keeping prefixes on their pods (check hit rates on the dashboard during the warm-up).
+**What a confusing result looks like, and why.** In a baseline trial, Kubernetes sometimes happens to delete the cold pod. That trial is then identical to a cache-aware trial and shows no difference. With three trials per arm this happens in roughly one baseline trial; the averages still separate, and the per-trial table shows exactly which trial it was. If *every* trial looks identical, the caches were not warm enough (`WARM` too short), the traffic was not skewed enough (`PREFIX_GROUPS` too many or `ZIPF` too low), or the router was not keeping prefixes on their pods (check hit rates on the dashboard during the warm-up).
 
 ### What the numbers do not say
 
@@ -1134,7 +1134,7 @@ Knobs worth knowing: `TRIALS` (3), `TOOL` (`loadgen` or `inference-perf`), `RATE
 | baseline removed the cold pod | expected one time in three | more trials |
 | load tool reports errors | gateway URL or model name wrong | `curl $GATEWAY_URL/v1/models`; pass `MODEL=` |
 | inference-perf rejects its config | schema differs from the template | compare with its examples, or `TOOL=loadgen` |
-| TTFT identical in both arms | caches not warm, traffic not skewed, router not sticky | raise `WARM`, lower `GROUPS`, watch hit rates during warm-up |
+| TTFT identical in both arms | caches not warm, traffic not skewed, router not sticky | raise `WARM`, lower `PREFIX_GROUPS`, watch hit rates during warm-up |
 | `nbody_a100.sh` refuses to start | vLLM still holds the GPU | scale the Deployment to 0 |
 | Prometheus has no vLLM targets | selector label differs from the pods' labels | `kubectl get pods --show-labels`; rerun `monitoring/setup.sh` |
 
@@ -1357,7 +1357,7 @@ The large standard deviation on the baseline is the one trial that happened to r
 ### 11:20 · If something had gone wrong instead
 
 - The load generator printing `status=0` errors: the router or gateway is not reachable from where the script runs; `curl $GATEWAY_URL/v1/models` tells you in one line.
-- Both arms identical in every trial: look at the warm-up hit rates on the dashboard. If all three lines are similar, the traffic is not skewed enough or the router is not sticky; lower `GROUPS` to 8 and rerun one pair of trials.
+- Both arms identical in every trial: look at the warm-up hit rates on the dashboard. If all three lines are similar, the traffic is not skewed enough or the router is not sticky; lower `PREFIX_GROUPS` to 8 and rerun one pair of trials.
 - A cache-aware trial with rank 2 or 3: the annotation was not on the pod when the scale happened. `SETTLE=60`.
 
 ### 11:30 · The N-body benchmarks (Part VII)
@@ -1675,7 +1675,7 @@ cp cloud/.env.example cloud/.env && cloud/run_remote.sh   # hands-free day
 | `TRIALS` | `3` | benchmark trials per mode |
 | `TOOL` | `loadgen` | `inference-perf` to use it |
 | `RATE`, `WARM`, `MEASURE` | `4`, `120`, `120` | requests/s, warm seconds, measure seconds |
-| `GROUPS`, `ZIPF` | `16`, `1.0` | prefix groups and popularity skew (loadgen) |
+| `PREFIX_GROUPS`, `ZIPF` | `16`, `1.0` | prefix groups and popularity skew (loadgen) |
 | `FRESH_PODS` | `1` | restart pods before each trial |
 | `SETTLE` | `30` | seconds for the controller to re-score after a warm-up |
 | `HF_TOKEN` | required | Llama 3 weights |

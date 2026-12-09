@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -175,11 +176,20 @@ def main(argv=None) -> None:
     parser.add_argument("--tokens-per-sec", type=float, default=1000.0)
     parser.add_argument("--requests-per-sec", type=float, default=2.0)
     parser.add_argument("--names", choices=sorted(SPELLINGS), default="new")
+    parser.add_argument("--log-interval", type=float, default=0.0,
+                        help="print a status line every N seconds, as real vLLM does (0 = off); "
+                             "log collectors that tail from 'now' need ongoing output")
     args = parser.parse_args(argv)
 
     pod = FakePod(args.hit_rate, args.usage, args.tokens_per_sec, args.requests_per_sec, args.names)
     server = ThreadingHTTPServer((args.bind, args.port), make_handler(pod))
     print(f"fake vLLM on http://{args.bind}:{args.port}  hit_rate={pod.hit_rate} usage={pod.usage} names={args.names}", flush=True)
+    if args.log_interval > 0:
+        def status_lines():
+            while True:
+                time.sleep(args.log_interval)
+                print(f"fake vLLM status: hit_rate={pod.hit_rate} usage={pod.usage}", flush=True)
+        threading.Thread(target=status_lines, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

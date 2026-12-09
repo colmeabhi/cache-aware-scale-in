@@ -30,7 +30,7 @@ stage5_benchmark/eval.sh                      # TRIALS=3 by default, ~50-60 min
 ```
 
 Variables: `TOOL=inference-perf|loadgen` (default loadgen), `TRIALS`,
-`RATE`, `WARM`, `MEASURE`, `GROUPS`, `ZIPF`, `FRESH_PODS`. Details at the
+`RATE`, `WARM`, `MEASURE`, `PREFIX_GROUPS`, `ZIPF`, `FRESH_PODS`. Details at the
 top of `run_trial.sh`.
 
 A single trial by hand: `stage5_benchmark/run_trial.sh cache-aware 1`.
@@ -59,7 +59,7 @@ the server-side TTFT cross-check.
 Both modes identical in a trial usually means the baseline happened to pick
 the cold pod (1 in 3). Look at the per-trial table. If *every* trial is
 identical: caches not warm enough (`WARM=240`), traffic not skewed enough
-(`GROUPS=8`), or the router is not sending repeated prefixes to the same
+(`PREFIX_GROUPS=8`), or the router is not sending repeated prefixes to the same
 pods (check hit rates on the dashboard during warm-up).
 
 **Next:** stage 6 packages the controller and runs the whole day from one script.

@@ -23,6 +23,7 @@ GPU_SSH_KEY="${GPU_SSH_KEY/#\~/$HOME}"
 REMOTE_DIR="cache-aware-scale-in"
 log() { printf '\033[1;35m[remote %s]\033[0m %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
+# shellcheck source=/dev/null
 source "$ROOT/cloud/providers/$GPU_PROVIDER.sh"
 instance=$(provider_create); log "instance: $instance"
 cleanup() {

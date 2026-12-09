@@ -667,7 +667,7 @@ and the eval in [monitoring/README.md](monitoring/README.md).
 | `port-forward ... did not come up` | pod not Ready, or `curl` missing | wait for Ready; `apt install curl` |
 | loadgen prints `status=0` errors | gateway URL wrong or model name mismatch | `curl $GATEWAY_URL/v1/models`; pass `MODEL=` explicitly |
 | inference-perf fails to parse config | schema differs from the template | compare with its examples, or `TOOL=loadgen` |
-| TTFT identical in both modes | caches not warm (short `WARM`), or uniform traffic | raise `WARM`, lower `GROUPS`, check hit rates on the dashboard |
+| TTFT identical in both modes | caches not warm (short `WARM`), or uniform traffic | raise `WARM`, lower `PREFIX_GROUPS`, check hit rates on the dashboard |
 | `nbody_a100.sh`: "the GPU is busy" | vLLM still holding the GPU | `kubectl scale deploy vllm --replicas=0` |
 | Prometheus `vllm` job has 0 targets | `SELECTOR` label differs from what the pods carry, or rendered before the pods existed | `kubectl get pods -l "$SELECTOR" --show-labels`; rerun `monitoring/setup.sh` |
 | Loki has no streams | Alloy cannot read `pods/log` (RBAC) or Loki not ready yet | `kubectl logs -n monitoring deploy/alloy`; wait 60 s |
